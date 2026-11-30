@@ -107,7 +107,7 @@ function OrderDetailsItemRow({
       data-testid={`order-details-item-${itemId}`}
       className={`p-3 sm:p-4 rounded-card border flex flex-col gap-2 transition-all ${rowStyle}`}
     >
-      <div className="flex items-center justify-between gap-3 w-full flex-wrap sm:flex-nowrap">
+      <div className="relative flex items-center justify-between gap-3 w-full flex-wrap sm:flex-nowrap min-h-[48px]">
         <div className="flex items-baseline gap-2.5 min-w-0 flex-1 flex-wrap">
           <span
             data-testid={`order-details-item-qty-${itemId}`}
@@ -133,7 +133,33 @@ function OrderDetailsItemRow({
             </span>
           )}
 
-          {!isPendingUndo && !isReadOnlyExpired && (allowItemReady || isFinished) && (
+          {!isPendingUndo && !isReadOnlyExpired && isFinished && order.status === 'DELIVERED' && (
+            <span
+              data-testid={`order-details-item-delivered-${itemId}`}
+              className="min-h-[48px] px-3.5 py-2 rounded-control text-xs sm:text-sm font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 flex items-center gap-1.5 select-none"
+            >
+              <svg
+                aria-hidden="true"
+                className="w-4 h-4 text-emerald-600"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={3}
+                  d="M5 13l4 4L19 7"
+                />
+              </svg>
+              <span>Entregado</span>
+            </span>
+          )}
+
+          {!isPendingUndo &&
+            !isReadOnlyExpired &&
+            !(isFinished && order.status === 'DELIVERED') &&
+            (allowItemReady || isFinished) && (
             <button
               type="button"
               data-testid={`order-details-item-action-${itemId}`}
@@ -200,39 +226,39 @@ function OrderDetailsItemRow({
             </button>
           )}
         </div>
-      </div>
 
-      {isPendingUndo && (
-        <div
-          data-testid={`order-details-item-undo-banner-${itemId}`}
-          className="w-full flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md bg-amber-50 border border-amber-300"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-            <span
-              data-testid={`order-details-item-undo-countdown-${itemId}`}
-              className="text-xs sm:text-sm font-bold text-amber-900 leading-tight"
-            >
-              Listo — pendiente de enviar ({undoSecondsLeft}s)
-            </span>
-          </div>
-          <button
-            type="button"
-            data-testid={`order-details-item-undo-${itemId}`}
-            aria-label={`Deshacer listo para ${item.name}`}
-            {...pointerAction(() => onUndoItemReady?.(order, item))}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                onUndoItemReady?.(order, item);
-              }
-            }}
-            className="min-w-[64px] min-h-[48px] px-4 py-2 rounded-control text-xs sm:text-sm font-extrabold bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white shadow-sm flex items-center justify-center cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-amber-500 select-none border-0 shrink-0 ml-auto"
+        {isPendingUndo && (
+          <div
+            data-testid={`order-details-item-undo-banner-${itemId}`}
+            className="absolute inset-0 z-10 w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-300 shadow-xs"
           >
-            Deshacer
-          </button>
-        </div>
-      )}
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+              <span
+                data-testid={`order-details-item-undo-countdown-${itemId}`}
+                className="text-xs sm:text-sm font-bold text-amber-900 leading-tight"
+              >
+                Listo — pendiente de enviar ({undoSecondsLeft}s)
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid={`order-details-item-undo-${itemId}`}
+              aria-label={`Deshacer listo para ${item.name}`}
+              {...pointerAction(() => onUndoItemReady?.(order, item))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onUndoItemReady?.(order, item);
+                }
+              }}
+              className="min-w-[64px] min-h-[40px] px-4 py-1.5 rounded-control text-xs sm:text-sm font-extrabold bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white shadow-sm flex items-center justify-center cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-amber-500 select-none border-0 shrink-0 ml-auto"
+            >
+              Deshacer
+            </button>
+          </div>
+        )}
+      </div>
 
       {Boolean(item.modifiers?.length) && (
         <div

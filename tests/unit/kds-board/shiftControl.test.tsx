@@ -335,7 +335,7 @@ describe('Shift Control RBAC, UI, and API integration', () => {
     });
     expect(blockedConfirm.status).toBe(409);
     const blockedBody = await blockedConfirm.json();
-    expect(blockedBody.error.code).toBe('INVALID_STATE_TRANSITION');
+    expect(blockedBody.error.code).toBe('SHIFT_CLOSED');
 
     await sandbox.mockFetch('http://localhost/shifts/open', { method: 'POST', body: '{}' });
     const confirmedResp = await sandbox.mockFetch('http://localhost/orders/ord-mesa-4/confirm', {

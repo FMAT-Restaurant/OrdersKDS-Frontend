@@ -107,7 +107,7 @@ Documento de referencia rápida alineado al estado real del código fuente (`ord
   - **Descripción:** Permite únicamente al rol/permiso administrativo (`orders:orders:void_admin`) anular una orden en `IN_PREPARATION` (`PATCH/POST /orders/{orderId}/void`), transicionando a `WASTED`.
 
 - **RF-27 · Cobro configurable en anulación administrativa (`chargeCustomer`)**
-  - **Descripción:** Cuando `chargeCustomer=true` (por defecto), publica `ordenes.cobro.solicitado` con precios congelados; cuando `chargeCustomer=false`, publica `ordenes.comanda.mermada` (`reason="ADMINISTRATIVE"`) sin cobro.
+  - **Descripción:** Siempre publica `ordenes.comanda.mermada` (`reason="ADMINISTRATIVE"`) para registrar la pérdida de insumos en Inventario. Cuando `chargeCustomer=true` (por defecto), además transiciona a `WASTED` y publica conjuntamente `ordenes.cobro.solicitado` con precios congelados; cuando `chargeCustomer=false`, transiciona a `VOIDED` sin emitir cobro.
 
 - **RF-28 · Anulación por error de cocina (`VOIDED`)**
   - **Descripción:** Permite únicamente a administrador o chef (`kitchen:orders:void_error`) anular toda una orden en `IN_PREPARATION` (`PATCH/POST /orders/{orderId}/void-kitchen-error`), transicionando a `VOIDED`.

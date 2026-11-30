@@ -123,7 +123,12 @@ function App({
     return Promise.resolve(getStoredSessionToken());
   }, [token, tokenProvider]);
 
-  if (!activeUser) {
+  const isDevSandboxQuery =
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('dev') === '1';
+
+  if (isDevSandboxQuery || !activeUser) {
     if (import.meta.env.DEV && LazyDevSandboxApp) {
       return (
         <Suspense fallback={null}>
@@ -134,7 +139,9 @@ function App({
         </Suspense>
       );
     }
-    return <UnauthenticatedSessionView />;
+    if (!activeUser) {
+      return <UnauthenticatedSessionView />;
+    }
   }
 
   const effectiveRole = resolveUserRole(activeUser) ?? UserRole.ADMIN;

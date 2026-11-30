@@ -136,6 +136,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
       />,
       queryClient,
       ['order-item-action-item-burger-1'],
@@ -173,6 +174,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
         undoGracePeriodMs={15000}
       />,
       queryClient,
@@ -216,6 +218,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
         undoGracePeriodMs={15000}
       />,
       queryClient,
@@ -256,6 +259,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
         undoGracePeriodMs={15000}
       />,
       queryClient,
@@ -290,6 +294,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
         undoGracePeriodMs={15000}
       />,
       queryClient,
@@ -328,6 +333,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
         undoGracePeriodMs={15000}
       />,
       queryClient,
@@ -392,6 +398,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
       />,
       queryClient,
       ['order-action-ready-ord-multi-100'],
@@ -428,6 +435,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
       />,
       queryClient,
       ['order-action-ready-ord-multi-100'],
@@ -469,6 +477,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
       />,
       queryClient,
       ['order-action-ready-ord-multi-100'],
@@ -507,6 +516,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
       />,
       queryClient,
       ['order-action-ready-ord-multi-100'],
@@ -586,6 +596,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
       />,
       queryClient,
       ['order-item-action-item-last-1'],
@@ -682,6 +693,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
       />,
       queryClient,
       ['order-action-ready-ord-items-200'],
@@ -794,6 +806,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
       />,
       queryClient,
       ['order-action-ready-ord-a', 'order-action-ready-ord-b'],
@@ -879,6 +892,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
       />,
       queryClient,
       [
@@ -937,6 +951,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
         undoGracePeriodMs={15000}
       />,
       queryClient,
@@ -1004,6 +1019,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
         undoGracePeriodMs={0}
       />,
       queryClient,
@@ -1061,6 +1077,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="in_preparation"
         undoGracePeriodMs={15000}
       />,
       queryClient,
@@ -1155,6 +1172,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
         tokenProvider={validTokenProvider}
         client={mockClient}
         queryClient={queryClient}
+        initialView="redo"
         undoGracePeriodMs={15000}
       />,
       queryClient,
@@ -1165,11 +1183,12 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
 
     await clickWithFakeTimers(screen.getByTestId('tab-redo-view'), queryClient);
     await clickWithFakeTimers(screen.getByTestId('order-item-action-item-redo-1'), queryClient);
-    await clickWithFakeTimers(screen.getByTestId('confirm-ready-submit-btn'), queryClient);
+    // Completing a redo item skips ConfirmReadyDialog and starts item undo directly
+    expect(screen.queryByTestId('confirm-ready-dialog')).not.toBeInTheDocument();
 
-    // Redo card renders undo banner & countdown immediately
-    expect(screen.getByTestId('order-undo-countdown-ord-redo-persist')).toHaveTextContent(
-      'Comanda lista — enviando en 15s',
+    // Redo card renders item undo banner & countdown immediately
+    expect(screen.getByTestId('order-item-undo-countdown-item-redo-1')).toHaveTextContent(
+      'Listo — pendiente de enviar (15s)',
     );
 
     // Switching tabs displays the persistent cross-tab undo strip
@@ -1195,6 +1214,7 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
           tokenProvider={validTokenProvider}
           client={mockClient}
           queryClient={queryClient}
+          initialView="redo"
           undoGracePeriodMs={15000}
         />,
       );
@@ -1202,8 +1222,8 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
     });
 
     // Countdown stayed at 8s rather than resetting to 15s
-    expect(screen.getByTestId('order-undo-countdown-ord-redo-persist')).toHaveTextContent(
-      'Comanda lista — enviando en 8s',
+    expect(screen.getByTestId('order-item-undo-countdown-item-redo-1')).toHaveTextContent(
+      'Listo — pendiente de enviar (8s)',
     );
 
     // Cancel via strip on another tab and confirm redo feedback message
@@ -1219,7 +1239,6 @@ describe('TASK-40b: KDS Táctil - Ventana de Deshacer (Undo Grace Window - 15s)'
     // Re-trigger redo countdown, unmount completely, and verify PATCH still executes at expiry
     await clickWithFakeTimers(screen.getByTestId('tab-redo-view'), queryClient);
     await clickWithFakeTimers(screen.getByTestId('order-item-action-item-redo-1'), queryClient);
-    await clickWithFakeTimers(screen.getByTestId('confirm-ready-submit-btn'), queryClient);
     remounted.unmount();
 
     await advanceAndSettle(15000, queryClient);

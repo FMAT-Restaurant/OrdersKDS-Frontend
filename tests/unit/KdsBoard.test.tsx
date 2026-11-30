@@ -74,7 +74,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
   describe('UT-FE-09: Base layout without scroll (1920x1080 landscape)', () => {
     it('configures container for 1920x1080 landscape and strictly forbids scroll', async () => {
       const queryClient = createTestQueryClient();
-      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} />);
+      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} initialView="active" />);
 
       await waitFor(() => {
         expect(screen.getByTestId('kds-board-container')).toBeInTheDocument();
@@ -104,7 +104,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
 
     it('renders OrderCardStub subcomponents with order ID and status to fill grid', async () => {
       const queryClient = createTestQueryClient();
-      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} />);
+      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} initialView="active" />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-card-stub-ord-101')).toBeInTheDocument();
@@ -139,16 +139,28 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       const queryClient = createTestQueryClient();
       render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} />);
 
+      const pendingTab = screen.getByTestId('tab-pending');
       const activeTab = screen.getByTestId('tab-active-view');
       const deliveredTab = screen.getByTestId('tab-delivered');
 
       // Verify touch target >= 48px constraint
+      expect(pendingTab).toHaveClass('min-h-[48px]');
       expect(activeTab).toHaveClass('min-h-[48px]');
       expect(deliveredTab).toHaveClass('min-h-[48px]');
 
-      // Initial active state
-      expect(activeTab).toHaveAttribute('aria-selected', 'true');
+      // Initial state selects Pendientes (NOT En Preparación) while fetching active queue
+      expect(pendingTab).toHaveAttribute('aria-selected', 'true');
+      expect(activeTab).toHaveAttribute('aria-selected', 'false');
       expect(deliveredTab).toHaveAttribute('aria-selected', 'false');
+
+      await waitFor(() => {
+        expect(requestedView).toBe('active');
+      });
+
+      // Switch to En Preparación explicitly
+      fireEvent.click(activeTab);
+      expect(activeTab).toHaveAttribute('aria-selected', 'true');
+      expect(pendingTab).toHaveAttribute('aria-selected', 'false');
 
       await waitFor(() => {
         expect(screen.getByTestId('order-card-stub-ord-101')).toBeInTheDocument();
@@ -167,7 +179,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         expect(screen.queryByTestId('order-card-stub-ord-101')).not.toBeInTheDocument();
       });
 
-      // Switch back to Active View
+      // Switch back to En Preparación
       fireEvent.click(activeTab);
 
       expect(activeTab).toHaveAttribute('aria-selected', 'true');
@@ -198,6 +210,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         <KdsBoard
           tokenProvider={validTokenProvider}
           queryClient={queryClient}
+          initialView="in_preparation"
           pageSize={4}
         />,
       );
@@ -228,7 +241,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         delete: vi.fn(),
       } as unknown as ApiClient;
 
-      render(<KdsBoard client={mockClient} queryClient={createTestQueryClient()} pageSize={8} />);
+      render(<KdsBoard client={mockClient} queryClient={createTestQueryClient()} pageSize={8} initialView="in_preparation" />);
 
       await waitFor(() => {
         expect(screen.getByTestId('kds-page-info')).toHaveTextContent('Página 1 de 2');
@@ -356,6 +369,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         <KdsBoard
           tokenProvider={validTokenProvider}
           queryClient={queryClient}
+          initialView="in_preparation"
           pageSize={4}
         />,
       );
@@ -415,7 +429,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
     it('dynamically derives stations from queue items and always includes static "general"', async () => {
       // mockOrder1 has 'plancha' & 'freidora', mockOrder2 has 'frio'
       const queryClient = createTestQueryClient();
-      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} />);
+      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} initialView="active" />);
 
       await waitFor(() => {
         expect(screen.getByTestId('station-tab-plancha')).toBeInTheDocument();
@@ -446,7 +460,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
 
     it('filters orders locally when a station is selected, and shows all on "general"', async () => {
       const queryClient = createTestQueryClient();
-      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} />);
+      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} initialView="active" />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-card-stub-ord-101')).toBeInTheDocument();
@@ -485,7 +499,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
   describe('ST-01 to ST-05 and ST-15: Touch & Keyboard Parity and Accessibility', () => {
     it('ST-01: displays queue in 1920x1080 landscape with legible cards and table numbers', async () => {
       const queryClient = createTestQueryClient();
-      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} />);
+      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} initialView="active" />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-card-stub-ord-101')).toBeInTheDocument();
@@ -506,6 +520,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         <KdsBoard
           tokenProvider={validTokenProvider}
           queryClient={queryClient}
+          initialView="active"
           onOrderSelect={onSelectOrder}
         />,
       );
@@ -561,6 +576,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         <KdsBoard
           tokenProvider={validTokenProvider}
           queryClient={queryClient}
+          initialView="in_preparation"
           pageSize={4}
         />,
       );
@@ -665,6 +681,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         <KdsBoard
           tokenProvider={validTokenProvider}
           queryClient={queryClient}
+          initialView="active"
           pageSize={1}
         />,
       );
@@ -758,7 +775,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       );
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} />);
+      render(<KdsBoard tokenProvider={validTokenProvider} queryClient={queryClient} initialView="active" />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-card-stub-ord-empty')).toBeInTheDocument();
@@ -775,7 +792,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as import('../../src/shared/api/client.ts').ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockCustomClient} queryClient={queryClient} />);
+      render(<KdsBoard client={mockCustomClient} queryClient={queryClient} initialView="active" />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-card-stub-ord-101')).toBeInTheDocument();
@@ -964,7 +981,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-card-stub-ord-101')).toBeInTheDocument();
@@ -1077,7 +1094,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-start-ord-res-default')).toBeInTheDocument();
@@ -1100,7 +1117,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-ready-ord-101')).toBeInTheDocument();
@@ -1124,7 +1141,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-ready-ord-101')).toBeInTheDocument();
@@ -1152,7 +1169,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-ready-ord-101')).toBeInTheDocument();
@@ -1179,7 +1196,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-admin-void-ord-101')).toBeInTheDocument();
@@ -1208,7 +1225,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-chef-void-ord-101')).toBeInTheDocument();
@@ -1252,6 +1269,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         <KdsBoard
           client={mockClient}
           queryClient={queryClient}
+          initialView="active"
           onAdminVoid={onAdminVoid}
           onChefVoid={onChefVoid}
         />,
@@ -1305,7 +1323,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-ready-ord-inprep-1')).toBeInTheDocument();
@@ -1338,7 +1356,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-start-ord-res-noprep')).toBeInTheDocument();
@@ -1368,7 +1386,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-reject-ord-res-reject')).toBeInTheDocument();
@@ -1408,7 +1426,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-reject-ord-res-cancel-reject')).toBeInTheDocument();
@@ -1436,7 +1454,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} userRole="admin" />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} userRole="admin" initialView="active" />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-action-admin-void-ord-dialog-cancel')).toBeInTheDocument();
@@ -1487,7 +1505,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(screen.getByTestId('order-item-action-item-last-pending')).toBeInTheDocument();
@@ -1523,7 +1541,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
       } as unknown as ApiClient;
 
       const queryClient = createTestQueryClient();
-      render(<KdsBoard client={mockClient} queryClient={queryClient} undoGracePeriodMs={0} />);
+      render(<KdsBoard client={mockClient} queryClient={queryClient} initialView="active" undoGracePeriodMs={0} />);
 
       await waitFor(() => {
         expect(queryClient.isFetching()).toBe(0);
@@ -1564,6 +1582,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         <KdsBoard
           client={mockClient}
           queryClient={createTestQueryClient()}
+          initialView="active"
         />,
       );
 
@@ -1607,6 +1626,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         <KdsBoard
           client={mockClient}
           queryClient={createTestQueryClient()}
+          initialView="active"
           pageSize={8}
         />,
       );
@@ -1633,6 +1653,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         <KdsBoard
           client={mockClient}
           queryClient={createTestQueryClient()}
+          initialView="active"
           pageSize={8}
         />,
       );
@@ -1694,6 +1715,7 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         <KdsBoard
           client={mockClient}
           queryClient={createTestQueryClient()}
+          initialView="active"
           undoGracePeriodMs={0}
         />,
       );
@@ -1800,6 +1822,89 @@ describe('KdsBoard Component Suite (TASK-15 Phase 1)', () => {
         expect(mockClient.patch).toHaveBeenCalledWith(
           '/orders/ord-redo-test/items/item-redo-pending/kitchen-reject',
           { reason: 'Insumo físico insuficiente en cocina' },
+        );
+      });
+    });
+
+    it('keeps Pendientes selected after startPreparation without auto-switching tabs', async () => {
+      const reservedBatch: Order[] = [
+        { ...mockOrder1, id: 'ord-res-1', orderId: 'ord-res-1', status: OrderStatus.RESERVED },
+        { ...mockOrder1, id: 'ord-res-2', orderId: 'ord-res-2', status: OrderStatus.RESERVED },
+      ];
+      const mockClient = {
+        get: vi.fn().mockResolvedValue(reservedBatch),
+        post: vi.fn(),
+        patch: vi.fn().mockResolvedValue({ success: true }),
+        put: vi.fn(),
+        delete: vi.fn(),
+      } as unknown as ApiClient;
+
+      render(<KdsBoard client={mockClient} queryClient={createTestQueryClient()} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('order-action-start-ord-res-1')).toBeInTheDocument();
+      });
+
+      expect(screen.getByTestId('tab-pending')).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(screen.getByTestId('order-action-start-ord-res-1'));
+
+      await waitFor(() => {
+        expect(mockClient.patch).toHaveBeenCalledWith('/orders/ord-res-1/start-preparation');
+      });
+      // Remains on Pendientes so the kitchen operator can start multiple orders consecutively
+      expect(screen.getByTestId('tab-pending')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('tab-active-view')).toHaveAttribute('aria-selected', 'false');
+    });
+
+    it('skips ConfirmReadyDialog when marking the final pending item of a DELIVERED redo order ready', async () => {
+      const redoOrder: Order = {
+        ...mockDeliveredOrder,
+        id: 'ord-redo-no-modal',
+        orderId: 'ord-redo-no-modal',
+        status: OrderStatus.DELIVERED,
+        items: [
+          {
+            ...mockDeliveredOrder.items[0],
+            id: 'item-already-delivered',
+            itemId: 'item-already-delivered',
+            status: ItemStatus.DELIVERED,
+          },
+          {
+            ...mockDeliveredOrder.items[0],
+            id: 'item-redo-last',
+            itemId: 'item-redo-last',
+            name: 'Salbute de Cochinita',
+            status: ItemStatus.PENDING,
+          },
+        ],
+      };
+      const mockClient = {
+        get: vi.fn().mockResolvedValue([redoOrder]),
+        post: vi.fn(),
+        patch: vi.fn().mockResolvedValue({ success: true }),
+        put: vi.fn(),
+        delete: vi.fn(),
+      } as unknown as ApiClient;
+
+      render(
+        <KdsBoard
+          client={mockClient}
+          queryClient={createTestQueryClient()}
+          initialView="redo"
+          undoGracePeriodMs={0}
+        />,
+      );
+
+      const readyBtn = await screen.findByTestId('order-item-action-item-redo-last');
+      expect(screen.getByTestId('order-item-delivered-item-already-delivered')).toHaveTextContent(
+        'Entregado',
+      );
+      fireEvent.click(readyBtn);
+
+      expect(screen.queryByTestId('confirm-ready-dialog')).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(mockClient.patch).toHaveBeenCalledWith(
+          '/orders/ord-redo-no-modal/items/item-redo-last/ready',
         );
       });
     });

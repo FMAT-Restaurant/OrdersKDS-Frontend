@@ -142,6 +142,7 @@ test.describe('RNF-11 — Auditoría WCAG 2.1 AA (claro y [data-theme="dark"])',
     await mockOrdersAndKdsRoutes(page, [activeOrd, expiredOrd]);
     await page.goto('/');
 
+    await page.getByTestId('tab-active-view').click();
     await expect(page.getByTestId('order-card-a11y-kds-prep')).toBeVisible();
     await runAxeAudit(page, 'KDS cola activa (light)', '.orders-kds-root');
 
@@ -239,18 +240,22 @@ test.describe('RNF-11 — Auditoría WCAG 2.1 AA (claro y [data-theme="dark"])',
     await page.goto('/');
 
     await expect(page.getByTestId('order-card-a11y-1080-reserved')).toBeVisible();
-    await expect(page.getByTestId('order-card-a11y-1080-warning')).toBeVisible();
-    await expect(page.getByTestId('order-card-a11y-1080-late')).toBeVisible();
-    await expect(page.getByTestId('order-card-a11y-1080-redo')).toBeVisible();
 
     for (const themeLabel of ['light', 'dark'] as const) {
       if (themeLabel === 'dark') {
         await setDocumentTheme(page, 'dark');
       }
+      await page.getByTestId('tab-pending').click();
+      await expect(page.getByTestId('order-card-a11y-1080-reserved')).toBeVisible();
+      await runAxeAudit(page, `KDS 1080p Pendientes (${themeLabel})`, '.orders-kds-root');
+
       await page.getByTestId('tab-active-view').click();
+      await expect(page.getByTestId('order-card-a11y-1080-warning')).toBeVisible();
+      await expect(page.getByTestId('order-card-a11y-1080-late')).toBeVisible();
       await runAxeAudit(page, `KDS 1080p variantes (${themeLabel})`, '.orders-kds-root');
 
       await page.getByTestId('tab-redo-view').click();
+      await expect(page.getByTestId('order-card-a11y-1080-redo')).toBeVisible();
       await runAxeAudit(page, `KDS 1080p Rehechuras (${themeLabel})`, '.orders-kds-root');
 
       await page.getByTestId('tab-delivered').click();

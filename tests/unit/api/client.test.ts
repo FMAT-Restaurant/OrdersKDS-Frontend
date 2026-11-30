@@ -4,7 +4,10 @@ import {
   ApiClient,
   ApiError,
   apiClient,
+  clearDevSignedTokenCache,
   createApiClient,
+  fetchDevSignedToken,
+  generateLocalDevToken,
   resolveApiClient,
   resolveDefaultApiBaseUrl,
   resolveDefaultWsBaseUrl,
@@ -531,6 +534,88 @@ describe('UT-FE-15 & UT-FE-16: ApiClient REST Client', () => {
       await rootSlashClient.get('/orders');
 
       expect(requestedUrls).toEqual(['http://api.test/orders', '/orders']);
+    });
+  });
+
+  describe('fetchDevSignedToken and dev token caching', () => {
+    afterEach(() => {
+      clearDevSignedTokenCache();
+      vi.restoreAllMocks();
+    });
+
+    it('caches signed tokens from /__dev/token and invalidates on clearDevSignedTokenCache', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(
+          JSON.stringify({ token: 'signed-jwt-admin', expiresAt: Date.now() + 600_000 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+      const first = await fetchDevSignedToken('admin');
+      const second = await fetchDevSignedToken('admin');
+
+      expect(first).toBe('signed-jwt-admin');
+      expect(second).toBe('signed-jwt-admin');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      clearDevSignedTokenCache();
+      await fetchDevSignedToken('admin');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('uses fallback TTL when expiresAt is absent or non-finite in JSON response', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(
+          JSON.stringify({ token: 'signed-jwt-fallback-ttl', expiresAt: 'not-a-number' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+      const first = await fetchDevSignedToken('chef');
+      const second = await fetchDevSignedToken('chef');
+
+      expect(first).toBe('signed-jwt-fallback-ttl');
+      expect(second).toBe('signed-jwt-fallback-ttl');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to generateLocalDevToken on HTTP errors, non-JSON, empty tokens, or network failure', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+      fetchSpy.mockResolvedValueOnce(new Response('Not found', { status: 404 }));
+      const on404 = await fetchDevSignedToken('waiter');
+      expect(on404.endsWith('.devsignature')).toBe(true);
+      const waiterClaims = JSON.parse(atob(on404.split('.')[1])) as Record<string, unknown>;
+      expect(waiterClaims.permissions).toBeUndefined();
+
+      clearDevSignedTokenCache();
+      fetchSpy.mockResolvedValueOnce(
+        new Response('<html>index</html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      );
+      const onHtml = await fetchDevSignedToken('kitchen');
+      expect(onHtml.endsWith('.devsignature')).toBe(true);
+
+      clearDevSignedTokenCache();
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ token: '' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      const onEmptyToken = await fetchDevSignedToken('admin');
+      expect(onEmptyToken.endsWith('.devsignature')).toBe(true);
+      const adminClaims = JSON.parse(atob(onEmptyToken.split('.')[1])) as Record<string, unknown>;
+      expect(adminClaims.permissions).toEqual(['*']);
+
+      clearDevSignedTokenCache();
+      fetchSpy.mockRejectedValueOnce(new Error('Network down'));
+      const onReject = await fetchDevSignedToken('waiter');
+      const localExpected = generateLocalDevToken('waiter');
+      expect(onReject.split('.')[0]).toBe(localExpected.split('.')[0]);
+      expect(onReject.endsWith('.devsignature')).toBe(true);
     });
   });
 });

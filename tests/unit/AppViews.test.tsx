@@ -2,12 +2,16 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import App from '../../src/App.tsx';
-import { buildInitialPresets } from '../../src/features/dev-sandbox/mockSandboxFetch.ts';
+import {
+  buildInitialPresets,
+  createSandboxDiningSessionId,
+} from '../../src/features/dev-sandbox/mockSandboxFetch.ts';
 import { OrderCard } from '../../src/features/kds-board/OrderCard.tsx';
 import { UserRole } from '../../src/shared/types/auth.ts';
 
 let capturedProps: {
   orderId?: string;
+  diningSessionId?: string;
   onCreateNewOrder?: () => void;
   onOrderSubmitted?: (id: string) => void;
   fetchFn?: typeof fetch;
@@ -447,6 +451,9 @@ describe('App Dev View Switcher and Shared Sandbox (AppViews)', () => {
       expect(screen.getByText(/OrderTicketWidget Active Order: draft/)).toBeInTheDocument();
       expect(capturedProps.fetchFn).toBeUndefined();
       expect(capturedProps.WebSocketClass).toBeUndefined();
+      const firstSessionId = capturedProps.diningSessionId;
+      expect(firstSessionId).toBeDefined();
+      expect(firstSessionId).not.toBe('00000000-0000-0000-0000-000000000099');
 
       const eventListener = vi.fn();
       window.addEventListener('fmat:orden:add-item', eventListener);
@@ -467,9 +474,45 @@ describe('App Dev View Switcher and Shared Sandbox (AppViews)', () => {
       fireEvent.click(screen.getByTestId('mock-create-new-order-btn'));
       expect(screen.getByText('Live Backend')).toBeInTheDocument();
       expect(capturedProps.fetchFn).toBeUndefined();
+      expect(capturedProps.diningSessionId).toBeDefined();
+      expect(capturedProps.diningSessionId).not.toBe(firstSessionId);
 
       fireEvent.click(screen.getByRole('button', { name: /ver en kds cocina/i }));
       expect(screen.getByTestId('mock-kds-app')).toHaveAttribute('data-has-mock-client', 'false');
+    });
+
+    it('rotates the DevSandboxApp diningSessionId whenever starting a new order draft', async () => {
+      render(<App />);
+      await screen.findByTestId('mock-kds-app');
+
+      fireEvent.click(screen.getByRole('button', { name: /orden mesero/i }));
+      fireEvent.click(screen.getByTestId('sandbox-backend-new-order-btn'));
+      const firstSessionId = capturedProps.diningSessionId;
+      expect(firstSessionId).toBeDefined();
+      expect(firstSessionId).not.toBe('00000000-0000-0000-0000-000000000099');
+
+      fireEvent.click(screen.getByTestId('sandbox-backend-new-order-btn'));
+      const secondSessionId = capturedProps.diningSessionId;
+      expect(secondSessionId).toBeDefined();
+      expect(secondSessionId).not.toBe(firstSessionId);
+
+      fireEvent.click(screen.getByRole('button', { name: /borrador blanco/i }));
+      const thirdSessionId = capturedProps.diningSessionId;
+      expect(thirdSessionId).toBeDefined();
+      expect(thirdSessionId).not.toBe(secondSessionId);
+    });
+
+    it('generates fallback UUID v4 session IDs when crypto.randomUUID is unavailable', () => {
+      vi.stubGlobal('crypto', {});
+      try {
+        const first = createSandboxDiningSessionId();
+        const second = createSandboxDiningSessionId();
+        expect(first).toMatch(/^10000000-0000-4000-8000-[0-9a-f]{12}$/);
+        expect(second).toMatch(/^10000000-0000-4000-8000-[0-9a-f]{12}$/);
+        expect(first).not.toBe(second);
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 });

@@ -127,6 +127,42 @@ describe('Production Auth Guard & Bundle Hardening (DEF-E5-018)', () => {
     expect(await screen.findByTestId('authenticated-kds')).toBeInTheDocument();
   });
 
+  it('scopes non-admin dev tokens without wildcard permissions and fetches signed dev tokens when endpoint responds', async () => {
+    const {
+      clearDevSignedTokenCache,
+      fetchDevSignedToken,
+      generateLocalDevToken,
+    } = await import('../../src/shared/api/client.ts');
+
+    clearDevSignedTokenCache();
+    const chefJwt = generateLocalDevToken('chef');
+    const [, chefPayloadB64] = chefJwt.split('.');
+    const chefClaims = JSON.parse(atob(chefPayloadB64)) as {
+      role?: string;
+      permissions?: string[];
+    };
+    expect(chefClaims.role).toBe('chef');
+    expect(chefClaims.permissions).toBeUndefined();
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ token: 'signed.dev.jwt', expiresAt: Date.now() + 600_000 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    try {
+      const first = await fetchDevSignedToken('kitchen');
+      const second = await fetchDevSignedToken('kitchen');
+      expect(first).toBe('signed.dev.jwt');
+      expect(second).toBe('signed.dev.jwt');
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearDevSignedTokenCache();
+    }
+  });
+
   it('excludes devsignature and DevSandboxApp from production dist bundle if built', () => {
     const assetsDir = path.join('dist', 'assets');
     if (!fs.existsSync(assetsDir)) {
@@ -137,6 +173,7 @@ describe('Production Auth Guard & Bundle Hardening (DEF-E5-018)', () => {
       const content = fs.readFileSync(path.join(assetsDir, file), 'utf8');
       expect(content).not.toContain('devsignature');
       expect(content).not.toContain('DevSandboxApp');
+      expect(content).not.toContain('/__dev/token');
     }
   });
 });

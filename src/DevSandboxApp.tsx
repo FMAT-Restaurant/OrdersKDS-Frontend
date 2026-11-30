@@ -8,11 +8,13 @@ import {
   SEED_ORDER_ITEMS,
   UI_PRESET_ITEMS,
   createSandboxController,
+  createSandboxDiningSessionId,
   type PresetItemConfig,
   type SandboxController,
   type SandboxSimAction,
 } from './features/dev-sandbox/mockSandboxFetch.ts';
 import {
+  fetchDevSignedToken,
   generateLocalDevToken,
   resolveDefaultApiBaseUrl,
   resolveDefaultWsBaseUrl,
@@ -433,8 +435,10 @@ function TicketQuickLifecycleControls({
 function TicketViewContent({
   widgetInstanceKey,
   selectedOrderId,
+  draftDiningSessionId,
   isBackendMode,
   mockFetch,
+  tokenProvider,
   onOrderSubmitted,
   onWidgetCreateNewOrder,
   onWidgetSelectOrder,
@@ -443,8 +447,10 @@ function TicketViewContent({
 }: Readonly<{
   widgetInstanceKey: number;
   selectedOrderId: string;
+  draftDiningSessionId: string;
   isBackendMode: boolean;
   mockFetch: typeof fetch;
+  tokenProvider: TokenProvider;
   onOrderSubmitted: (newOrderId: string) => void;
   onWidgetCreateNewOrder: () => void;
   onWidgetSelectOrder: (orderId: string) => void;
@@ -458,7 +464,7 @@ function TicketViewContent({
           <strong className="text-slate-800">Vista Mesero (OrderTicketWidget):</strong>
           <p className="mt-0.5">
             {isBackendMode
-              ? 'Conectado a orders-backend en http://localhost:8000 con JWT de rol waiter.'
+              ? 'Conectado a orders-backend en http://localhost:8000 con JWT dev firmado por rol.'
               : 'Modo simulación visual en memoria compartida con KDS.'}
           </p>
         </div>
@@ -486,14 +492,14 @@ function TicketViewContent({
           key={widgetInstanceKey}
           orderId={selectedOrderId || undefined}
           userId={DEFAULT_WAITER_ID}
-          tokenProvider={defaultDevTokenProvider}
+          tokenProvider={tokenProvider}
           apiBaseUrl={isBackendMode ? resolveDefaultApiBaseUrl() : ''}
           webSocketBaseUrl={isBackendMode ? resolveDefaultWsBaseUrl() : undefined}
           fetchFn={isBackendMode ? undefined : mockFetch}
           WebSocketClass={
             isBackendMode ? undefined : (MockWebSocket as unknown as typeof WebSocket)
           }
-          diningSessionId="00000000-0000-0000-0000-000000000099"
+          diningSessionId={draftDiningSessionId}
           entityLabel="orden"
           allowRemoveAllItems
           onOrderSubmitted={onOrderSubmitted}
@@ -505,7 +511,11 @@ function TicketViewContent({
   );
 }
 
-function AlertsViewContent() {
+function AlertsViewContent({
+  tokenProvider,
+}: Readonly<{
+  tokenProvider: TokenProvider;
+}>) {
   return (
     <div className="p-6 flex flex-col items-center justify-start min-h-full bg-slate-900 text-slate-100">
       <div className="w-full max-w-xl mb-4 bg-slate-800 p-4 rounded-lg border border-slate-700 text-sm">
@@ -518,7 +528,7 @@ function AlertsViewContent() {
       <div className="w-full max-w-xl">
         <ReadyOrdersAlert
           userId={DEFAULT_WAITER_ID}
-          tokenProvider={defaultDevTokenProvider}
+          tokenProvider={tokenProvider}
           webSocketBaseUrl={resolveDefaultWsBaseUrl()}
           enableSound={true}
         />
@@ -543,6 +553,9 @@ export function DevSandboxApp({
   const [view, setView] = useState<DevViewMode>('kds');
   const [selectedRole, setSelectedRole] = useState<UserRole>(effectiveRole ?? UserRole.ADMIN);
   const [selectedOrderId, setSelectedOrderId] = useState<string>('ord-mesa-4');
+  const [draftDiningSessionId, setDraftDiningSessionId] = useState<string>(() =>
+    createSandboxDiningSessionId(),
+  );
   const [widgetInstanceKey, setWidgetInstanceKey] = useState<number>(0);
   const [customOrderId, setCustomOrderId] = useState<string>('');
   const [isBackendMode, setIsBackendMode] = useState<boolean>(false);
@@ -550,7 +563,7 @@ export function DevSandboxApp({
   const [sandbox] = useState<SandboxController>(() => createSandboxController(defaultDevTokenProvider));
 
   const activeTokenProvider = useCallback<TokenProvider>(
-    () => (tokenProvider ? tokenProvider() : Promise.resolve(generateLocalDevToken(selectedRole))),
+    () => (tokenProvider ? tokenProvider() : fetchDevSignedToken(selectedRole)),
     [tokenProvider, selectedRole],
   );
 
@@ -603,10 +616,12 @@ export function DevSandboxApp({
   }, []);
 
   const handleStartBlankDraft = useCallback(() => {
+    setDraftDiningSessionId(createSandboxDiningSessionId());
     applyTicketSelection(false, '');
   }, [applyTicketSelection]);
 
   const handleStartBackendBlankDraft = useCallback(() => {
+    setDraftDiningSessionId(createSandboxDiningSessionId());
     applyTicketSelection(true, '');
     void queryClient.invalidateQueries({ queryKey: ['kds'] });
   }, [applyTicketSelection]);
@@ -629,6 +644,7 @@ export function DevSandboxApp({
   }, [applyTicketSelection, customOrderId]);
 
   const handleWidgetCreateNewOrder = useCallback(() => {
+    setDraftDiningSessionId(createSandboxDiningSessionId());
     setSelectedOrderId('');
     if (!isBackendMode) {
       setIsMockKds(true);
@@ -649,6 +665,8 @@ export function DevSandboxApp({
   const handleRoleChange = useCallback(
     (option: DevRoleOption) => {
       setSelectedRole(option.role);
+      void queryClient.invalidateQueries({ queryKey: ['kds'] });
+      void queryClient.invalidateQueries({ queryKey: ['order'] });
       if (option.targetView) {
         handleViewChange(option.targetView);
       }
@@ -721,8 +739,10 @@ export function DevSandboxApp({
           <TicketViewContent
             widgetInstanceKey={widgetInstanceKey}
             selectedOrderId={selectedOrderId}
+            draftDiningSessionId={draftDiningSessionId}
             isBackendMode={isBackendMode}
             mockFetch={sandbox.mockFetch}
+            tokenProvider={activeTokenProvider}
             onOrderSubmitted={handleOrderSubmitted}
             onWidgetCreateNewOrder={handleWidgetCreateNewOrder}
             onWidgetSelectOrder={handleWidgetSelectOrder}
@@ -730,7 +750,7 @@ export function DevSandboxApp({
             onGoToKds={() => handleViewChange('kds')}
           />
         )}
-        {view === 'alerts' && <AlertsViewContent />}
+        {view === 'alerts' && <AlertsViewContent tokenProvider={activeTokenProvider} />}
       </main>
     </div>
   );
