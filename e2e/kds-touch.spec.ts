@@ -31,8 +31,8 @@ test.describe('ST-18(a) — KDS Táctil, TTL/Caducados, Debounce 400ms, Undo 15s
         status: 'IN_PREPARATION',
         items: [makeItem({ id: 'item-kds-2', name: 'Sopa de Lima', station: 'caliente' })],
       });
-      // Llenar <= 4 tarjetas visibles por página (!isCompactLayout) y > 8 total para habilitar paginación
-      const extraOrders = Array.from({ length: 7 }, (_, idx) =>
+      // Llenar <= 4 tarjetas visibles por página (!isCompactLayout) y > 8 total para habilitar paginación en Pendientes
+      const extraOrders = Array.from({ length: 8 }, (_, idx) =>
         makeOrder({
           id: `ord-kds-extra-${idx + 1}`,
           orderNumber: 510 + idx,
@@ -59,11 +59,13 @@ test.describe('ST-18(a) — KDS Táctil, TTL/Caducados, Debounce 400ms, Undo 15s
       await assertMinTouchBox(page.getByTestId('order-action-reject-ord-kds-64-pending'), 64, 64);
       await assertMinTouchBox(page.getByTestId('order-item-item-kds-1'), 64, 64);
 
-      // Comprobar "Comanda lista" >= 64x64 px filtrando a estación 'caliente'
+      // Comprobar "Comanda lista" >= 64x64 px en En Preparación filtrando a estación 'caliente'
+      await page.getByTestId('tab-active-view').tap();
       await page.getByTestId('station-tab-caliente').tap();
       await assertMinTouchBox(page.getByTestId('order-action-ready-ord-kds-64-prep'), 64, 64);
 
-      // Volver a 'Todas' y comprobar paginación >= 64x64 px y ausencia de scroll horizontal de página
+      // Volver a 'Pendientes' + 'Todas' y comprobar paginación >= 64x64 px y ausencia de scroll horizontal de página
+      await page.getByTestId('tab-pending').tap();
       await page.getByTestId('station-tab-general').tap();
       await expect(page.getByTestId('kds-active-order-count')).toHaveText('Comandas activas: 9');
       await expect(page.getByTestId('kds-additional-pages')).toBeVisible();
@@ -143,6 +145,7 @@ test.describe('ST-18(a) — KDS Táctil, TTL/Caducados, Debounce 400ms, Undo 15s
     await seedAuthSession(page, { role: 'kitchen' });
     const { calls } = await mockOrdersAndKdsRoutes(page, [inPrepOrd]);
     await page.goto('/');
+    await page.getByTestId('tab-active-view').tap();
 
     // Toque en "Comanda lista": pointerAction suprime ghost click inmediato (< 400ms)
     const readyBtn = page.getByTestId('order-action-ready-ord-undo-1');
@@ -184,6 +187,7 @@ test.describe('ST-18(a) — KDS Táctil, TTL/Caducados, Debounce 400ms, Undo 15s
     await seedAuthSession(page, { role: 'kitchen' });
     await mockOrdersAndKdsRoutes(page, [order]);
     await page.goto('/');
+    await page.getByTestId('tab-active-view').tap();
 
     // Abrir modal tocando la cabecera/identificador de la tarjeta
     await page.getByTestId('order-id-ord-modal-lock').tap();
@@ -221,6 +225,7 @@ test.describe('ST-18(a) — KDS Táctil, TTL/Caducados, Debounce 400ms, Undo 15s
     await seedAuthSession(page, { role: 'admin', theme: 'light' });
     const { calls } = await mockOrdersAndKdsRoutes(page, [order]);
     await page.goto('/');
+    await page.getByTestId('tab-active-view').tap();
 
     const board = page.getByTestId('kds-board-container');
     await expect(board).toBeVisible();

@@ -52,6 +52,11 @@ describe('devErrorLogger', () => {
       expected: 'STATE_OR_VERSION_CONFLICT',
     },
     {
+      label: 'SHIFT_CLOSED 409',
+      error: new ApiError(409, ErrorCode.SHIFT_CLOSED, 'Shift closed'),
+      expected: 'STATE_OR_VERSION_CONFLICT',
+    },
+    {
       label: 'VERSION_CONFLICT 409',
       error: new ApiError(409, ErrorCode.VERSION_CONFLICT, 'Stale version'),
       expected: 'STATE_OR_VERSION_CONFLICT',

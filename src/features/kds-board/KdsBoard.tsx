@@ -387,7 +387,7 @@ function KdsHeader({
   shiftControlSlot,
 }: Readonly<KdsHeaderProps>) {
   const isPendingSelected = tab === 'pending';
-  const isInPrepSelected = tab === 'in_preparation' || tab === 'active';
+  const isInPrepSelected = tab === 'in_preparation';
   const isRedoSelected = tab === 'redo';
   const isDeliveredSelected = tab === 'delivered';
   const isExpiredSelected = tab === 'expired';
@@ -938,7 +938,7 @@ function KdsBoardContent({
   userRole,
   currentUser,
   pageSize = 8,
-  initialView = 'active',
+  initialView = 'pending',
   initialStation = 'general',
   onOrderSelect,
   onStartPreparation,
@@ -1294,7 +1294,7 @@ function KdsBoardContent({
         graceStore.getSnapshot().optimisticReadyItemIds,
       );
 
-      if (remainingCount === 0) {
+      if (remainingCount === 0 && !isRedoOrder(order)) {
         setConfirmReadyTarget({ order, item });
         return;
       }
@@ -1530,7 +1530,7 @@ function KdsBoardContent({
       <KdsFooter
         currentPage={currentPage}
         totalPages={totalPages}
-        activeOrderCount={tab === 'active' ? tabOrders.length : null}
+        activeOrderCount={tab !== 'delivered' ? tabOrders.length : null}
         hasAdditionalPages={totalPages > 1}
         onPageChange={handlePageChange}
       />

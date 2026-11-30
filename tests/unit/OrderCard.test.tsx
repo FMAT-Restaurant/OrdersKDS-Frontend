@@ -3,6 +3,7 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { OrderCard } from '../../src/features/kds-board/OrderCard.tsx';
+import { resetPointerActionForTest } from '../../src/features/kds-board/pointerAction.ts';
 import { STATUS_CONFIG } from '../../src/features/kds-board/orderStatusConfig.ts';
 import { StatusBadge } from '../../src/features/kds-board/StatusBadge.tsx';
 import {
@@ -845,9 +846,11 @@ describe('OrderCard Component & Hook Suite (TASK-15 Phase 2, ADR-0012)', () => {
       fireEvent.click(redoBtn);
       expect(onItemReady).toHaveBeenCalledWith(deliveredRedoOrder, deliveredRedoOrder.items[0]);
 
-      // The DELIVERED item action is disabled
-      const deliveredBtn = screen.getByTestId('order-item-action-dish-delivered-2');
-      expect(deliveredBtn).toBeDisabled();
+      // The DELIVERED item renders a static non-interactive "Entregado" badge without a "Listo" button
+      expect(screen.queryByTestId('order-item-action-dish-delivered-2')).not.toBeInTheDocument();
+      expect(screen.getByTestId('order-item-delivered-dish-delivered-2')).toHaveTextContent(
+        'Entregado',
+      );
     });
 
     it('renders undo ready banner and hides redo reject action when a redo order has pending undo', () => {
@@ -1220,6 +1223,59 @@ describe('OrderCard Component & Hook Suite (TASK-15 Phase 2, ADR-0012)', () => {
 
       fireEvent.click(cardRejectBtn);
       expect(onReject).toHaveBeenCalledTimes(2);
+    });
+
+    it('renders item undo overlay without shifting rows and blocks ghost clicks on adjacent Listo buttons', () => {
+      resetPointerActionForTest();
+      const onItemReady = vi.fn();
+      const onUndoReady = vi.fn();
+      const multiPrepOrder: Order = {
+        id: 'ord-ghost-guard',
+        orderNumber: 77,
+        tableNumber: 3,
+        isTakeaway: false,
+        status: OrderStatus.IN_PREPARATION,
+        version: 1,
+        items: [
+          {
+            id: 'dish-1',
+            dishId: 'd-1',
+            name: 'Tacos al Pastor',
+            quantity: 1,
+            unitPrice: 80,
+            status: ItemStatus.PENDING,
+          },
+          {
+            id: 'dish-2',
+            dishId: 'd-2',
+            name: 'Gringa',
+            quantity: 1,
+            unitPrice: 90,
+            status: ItemStatus.PENDING,
+          },
+        ],
+      };
+
+      render(
+        <OrderCard
+          order={multiPrepOrder}
+          pendingUndoItem={{ orderId: 'ord-ghost-guard', itemId: 'dish-1', secondsLeft: 14 }}
+          onItemReady={onItemReady}
+          onUndoReady={onUndoReady}
+        />,
+      );
+
+      const undoBtn = screen.getByTestId('order-item-undo-dish-1');
+      const siblingReadyBtn = screen.getByTestId('order-item-action-dish-2');
+      // Overlay banner sits inside the row instead of adding a stacked row underneath
+      expect(undoBtn.parentElement).toHaveClass('absolute', 'inset-0');
+
+      // Simulated pointerUp on Deshacer followed within <400ms by ghost click on sibling Listo
+      fireEvent.pointerUp(undoBtn, { button: 0, pointerType: 'mouse' });
+      fireEvent.click(siblingReadyBtn);
+
+      expect(onUndoReady).toHaveBeenCalledTimes(1);
+      expect(onItemReady).not.toHaveBeenCalled();
     });
   });
 });

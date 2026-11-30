@@ -28,6 +28,18 @@ const REDO_ITEM_REGEX = /\/orders\/([^/]+)\/items\/([^/]+)\/redo/;
 const READY_ITEM_REGEX = /\/orders\/([^/]+)\/items\/([^/]+)\/ready/;
 const REJECT_ITEM_REGEX = /\/orders\/([^/]+)\/items\/([^/]+)\/kitchen-reject/;
 export const DEFAULT_WAITER_ID = '00000000-0000-0000-0000-000000000001';
+
+let sandboxSessionCounter = 0;
+
+export function createSandboxDiningSessionId(): string {
+  const randomUuid = globalThis.crypto?.randomUUID?.();
+  if (randomUuid) {
+    return randomUuid;
+  }
+  sandboxSessionCounter += 1;
+  const suffix = sandboxSessionCounter.toString(16).padStart(12, '0').slice(-12);
+  return `10000000-0000-4000-8000-${suffix}`;
+}
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const preRedoNotesMap = new Map<string, string | null>();
 
@@ -346,6 +358,7 @@ export const SEED_ORDER_ITEMS: readonly PresetItemConfig[] = [
   { id: '11111111-1111-1111-1111-111111111111', label: 'Seed Reservada' },
   { id: '22222222-2222-2222-2222-222222222222', label: 'Seed En Prep' },
   { id: '33333333-3333-3333-3333-333333333333', label: 'Seed Entregada (Rehacer Real)' },
+  { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', label: 'Seed Para Llevar Entregada' },
   { id: '77777777-7777-7777-7777-777777777777', label: 'Seed Rechazada' },
   { id: '88888888-8888-8888-8888-888888888888', label: 'Seed Caducada (>15m)' },
 ];
@@ -802,7 +815,7 @@ function shiftClosedConflictResponse(): Response {
   return jsonResponse(
     {
       error: {
-        code: 'INVALID_STATE_TRANSITION',
+        code: 'SHIFT_CLOSED',
         message: 'The current kitchen shift is closed.',
       },
     },

@@ -232,6 +232,41 @@ describe('orderTicketUtils', () => {
 
     expect(result.orderId).toBe('ord-created');
     expect(result.order.status).toBe(OrderStatus.RESERVED);
+    expect(api.post).toHaveBeenNthCalledWith(
+      1,
+      '/orders',
+      {
+        tableNumber: undefined,
+        isTakeaway: true,
+        diningSessionId: undefined,
+      },
+      expect.anything(),
+    );
+
+    const dineInApi = {
+      post: vi.fn().mockResolvedValueOnce(created),
+      patch: vi.fn().mockResolvedValueOnce(created),
+    } as unknown as Parameters<typeof executeCreateOrderSequence>[0]['api'];
+
+    await executeCreateOrderSequence({
+      api: dineInApi,
+      tableNumber: 7,
+      isTakeaway: false,
+      diningSessionId: 'ses-dinein-7',
+      items: [createEditableOrderItem({ dishId: 'd-2', name: 'Taco' })],
+      confirm: false,
+    });
+
+    expect(dineInApi.post).toHaveBeenNthCalledWith(
+      1,
+      '/orders',
+      {
+        tableNumber: 7,
+        isTakeaway: false,
+        diningSessionId: 'ses-dinein-7',
+      },
+      expect.anything(),
+    );
   });
 
   it('patches cached KDS queue when an item redo occurs', () => {
