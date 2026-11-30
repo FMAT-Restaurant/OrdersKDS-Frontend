@@ -250,7 +250,7 @@ test.describe('Production Bundle (:4173) — Strict CSP, CORS Allowlist & WCAG 2
         inPreparationAt: new Date(nowMs - 12 * 60 * 1000).toISOString(),
         items: [makeItem({ id: 'prod-it-2', name: 'Sopa de Lima', station: 'caliente' })],
       }),
-      ...Array.from({ length: 7 }, (_, idx) =>
+      ...Array.from({ length: 8 }, (_, idx) =>
         makeOrder({
           id: `prod-kds-extra-${idx + 1}`,
           orderNumber: 810 + idx,
@@ -278,6 +278,7 @@ test.describe('Production Bundle (:4173) — Strict CSP, CORS Allowlist & WCAG 2
     await expect(page.getByTestId('kds-active-order-count')).toHaveText('Comandas activas: 9');
     await expect(page.getByTestId('kds-additional-pages')).toBeVisible();
 
+    await page.getByTestId('tab-active-view').click();
     await page.getByTestId('order-id-prod-kds-prep').click();
     await expect(page.getByTestId('order-details-dialog')).toBeVisible();
     await expect

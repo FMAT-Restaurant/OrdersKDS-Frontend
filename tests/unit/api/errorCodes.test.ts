@@ -13,6 +13,7 @@ describe('UT-FE-13: ErrorCode catalogue and i18n mapping', () => {
     expect(ErrorCode.FORBIDDEN_ROLE).toBe('FORBIDDEN_ROLE');
     expect(ErrorCode.ORDER_NOT_FOUND).toBe('ORDER_NOT_FOUND');
     expect(ErrorCode.INVALID_STATE_TRANSITION).toBe('INVALID_STATE_TRANSITION');
+    expect(ErrorCode.SHIFT_CLOSED).toBe('SHIFT_CLOSED');
     expect(ErrorCode.VERSION_CONFLICT).toBe('VERSION_CONFLICT');
     expect(ErrorCode.NOTE_REQUIRED).toBe('NOTE_REQUIRED');
     expect(ErrorCode.DISH_UNAVAILABLE).toBe('DISH_UNAVAILABLE');
@@ -30,6 +31,13 @@ describe('UT-FE-13: ErrorCode catalogue and i18n mapping', () => {
       // Ensure backend raw code is not returned as message
       expect(message).not.toBe(code);
     }
+
+    expect(getTypedErrorMessage(ErrorCode.SHIFT_CLOSED)).toBe(
+      'No hay un turno de trabajo abierto en cocina. No se pudo mandar la orden.',
+    );
+    expect(getTypedErrorMessage(ErrorCode.INVALID_STATE_TRANSITION)).toBe(
+      'La comanda no permite realizar esta acción en su estado actual.',
+    );
   });
 
   it('returns fallback UNKNOWN_ERROR message for undefined or unknown codes', () => {

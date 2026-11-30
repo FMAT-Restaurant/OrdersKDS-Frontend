@@ -802,7 +802,7 @@ function shiftClosedConflictResponse(): Response {
   return jsonResponse(
     {
       error: {
-        code: 'INVALID_STATE_TRANSITION',
+        code: 'SHIFT_CLOSED',
         message: 'The current kitchen shift is closed.',
       },
     },

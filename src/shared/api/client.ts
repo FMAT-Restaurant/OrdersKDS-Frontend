@@ -254,21 +254,78 @@ function toBase64Url(obj: unknown): string {
   return unpadded.replaceAll('+', '-').replaceAll('/', '_');
 }
 
+interface CachedDevToken {
+  readonly token: string;
+  readonly expiresAt: number;
+}
+
+const devTokenCache = new Map<string, CachedDevToken>();
+
+export function clearDevSignedTokenCache(): void {
+  devTokenCache.clear();
+}
+
 export function generateLocalDevToken(role = 'admin'): string {
   if (!import.meta.env.DEV) {
     return '';
   }
   const header = toBase64Url({ alg: 'HS256', typ: 'JWT' });
   const exp = Math.floor(Date.now() / 1000) + 86400 * 30; // 30 days
-  const claims = toBase64Url({
+  const claimsPayload: Record<string, unknown> = {
     sub: '00000000-0000-0000-0000-000000000001',
     user_id: '00000000-0000-0000-0000-000000000001',
     role,
-    roles: [role, 'chef', 'waiter'],
-    permissions: ['*'],
+    roles: [role],
     exp,
-  });
+  };
+  if (role === 'admin') {
+    claimsPayload.permissions = ['*'];
+  }
+  const claims = toBase64Url(claimsPayload);
   return `${header}.${claims}.devsignature`;
+}
+
+/**
+ * Fetches a real HS256-signed JWT from Vite serve middleware (`/__dev/token`) in DEV mode.
+ * Falls back to `generateLocalDevToken(role)` when middleware is unavailable (e.g. unit tests).
+ */
+export async function fetchDevSignedToken(role = 'admin'): Promise<string> {
+  if (!import.meta.env.DEV) {
+    return '';
+  }
+  const now = Date.now();
+  const cached = devTokenCache.get(role);
+  if (cached && cached.expiresAt - now > 60_000) {
+    return cached.token;
+  }
+
+  if (typeof window === 'undefined' || typeof fetch !== 'function') {
+    return generateLocalDevToken(role);
+  }
+
+  try {
+    const response = await fetch(`/__dev/token?role=${encodeURIComponent(role)}`, {
+      cache: 'no-store',
+    });
+    if (response.ok) {
+      const contentType = response.headers?.get('content-type') ?? '';
+      if (contentType.includes('application/json')) {
+        const data = (await response.json()) as { token?: unknown; expiresAt?: unknown };
+        if (typeof data.token === 'string' && data.token.length > 0) {
+          const expiresAt =
+            typeof data.expiresAt === 'number' && Number.isFinite(data.expiresAt)
+              ? data.expiresAt
+              : now + 3600_000;
+          devTokenCache.set(role, { token: data.token, expiresAt });
+          return data.token;
+        }
+      }
+    }
+  } catch {
+    // Vite dev middleware is not mounted (e.g. unit tests / mocked environment).
+  }
+
+  return generateLocalDevToken(role);
 }
 
 function resolveDynamicGatewayOrigin(): string {

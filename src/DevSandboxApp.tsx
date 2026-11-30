@@ -13,6 +13,7 @@ import {
   type SandboxSimAction,
 } from './features/dev-sandbox/mockSandboxFetch.ts';
 import {
+  fetchDevSignedToken,
   generateLocalDevToken,
   resolveDefaultApiBaseUrl,
   resolveDefaultWsBaseUrl,
@@ -435,6 +436,7 @@ function TicketViewContent({
   selectedOrderId,
   isBackendMode,
   mockFetch,
+  tokenProvider,
   onOrderSubmitted,
   onWidgetCreateNewOrder,
   onWidgetSelectOrder,
@@ -445,6 +447,7 @@ function TicketViewContent({
   selectedOrderId: string;
   isBackendMode: boolean;
   mockFetch: typeof fetch;
+  tokenProvider: TokenProvider;
   onOrderSubmitted: (newOrderId: string) => void;
   onWidgetCreateNewOrder: () => void;
   onWidgetSelectOrder: (orderId: string) => void;
@@ -458,7 +461,7 @@ function TicketViewContent({
           <strong className="text-slate-800">Vista Mesero (OrderTicketWidget):</strong>
           <p className="mt-0.5">
             {isBackendMode
-              ? 'Conectado a orders-backend en http://localhost:8000 con JWT de rol waiter.'
+              ? 'Conectado a orders-backend en http://localhost:8000 con JWT dev firmado por rol.'
               : 'Modo simulación visual en memoria compartida con KDS.'}
           </p>
         </div>
@@ -486,7 +489,7 @@ function TicketViewContent({
           key={widgetInstanceKey}
           orderId={selectedOrderId || undefined}
           userId={DEFAULT_WAITER_ID}
-          tokenProvider={defaultDevTokenProvider}
+          tokenProvider={tokenProvider}
           apiBaseUrl={isBackendMode ? resolveDefaultApiBaseUrl() : ''}
           webSocketBaseUrl={isBackendMode ? resolveDefaultWsBaseUrl() : undefined}
           fetchFn={isBackendMode ? undefined : mockFetch}
@@ -505,7 +508,11 @@ function TicketViewContent({
   );
 }
 
-function AlertsViewContent() {
+function AlertsViewContent({
+  tokenProvider,
+}: Readonly<{
+  tokenProvider: TokenProvider;
+}>) {
   return (
     <div className="p-6 flex flex-col items-center justify-start min-h-full bg-slate-900 text-slate-100">
       <div className="w-full max-w-xl mb-4 bg-slate-800 p-4 rounded-lg border border-slate-700 text-sm">
@@ -518,7 +525,7 @@ function AlertsViewContent() {
       <div className="w-full max-w-xl">
         <ReadyOrdersAlert
           userId={DEFAULT_WAITER_ID}
-          tokenProvider={defaultDevTokenProvider}
+          tokenProvider={tokenProvider}
           webSocketBaseUrl={resolveDefaultWsBaseUrl()}
           enableSound={true}
         />
@@ -550,7 +557,7 @@ export function DevSandboxApp({
   const [sandbox] = useState<SandboxController>(() => createSandboxController(defaultDevTokenProvider));
 
   const activeTokenProvider = useCallback<TokenProvider>(
-    () => (tokenProvider ? tokenProvider() : Promise.resolve(generateLocalDevToken(selectedRole))),
+    () => (tokenProvider ? tokenProvider() : fetchDevSignedToken(selectedRole)),
     [tokenProvider, selectedRole],
   );
 
@@ -649,6 +656,8 @@ export function DevSandboxApp({
   const handleRoleChange = useCallback(
     (option: DevRoleOption) => {
       setSelectedRole(option.role);
+      void queryClient.invalidateQueries({ queryKey: ['kds'] });
+      void queryClient.invalidateQueries({ queryKey: ['order'] });
       if (option.targetView) {
         handleViewChange(option.targetView);
       }
@@ -723,6 +732,7 @@ export function DevSandboxApp({
             selectedOrderId={selectedOrderId}
             isBackendMode={isBackendMode}
             mockFetch={sandbox.mockFetch}
+            tokenProvider={activeTokenProvider}
             onOrderSubmitted={handleOrderSubmitted}
             onWidgetCreateNewOrder={handleWidgetCreateNewOrder}
             onWidgetSelectOrder={handleWidgetSelectOrder}
@@ -730,7 +740,7 @@ export function DevSandboxApp({
             onGoToKds={() => handleViewChange('kds')}
           />
         )}
-        {view === 'alerts' && <AlertsViewContent />}
+        {view === 'alerts' && <AlertsViewContent tokenProvider={activeTokenProvider} />}
       </main>
     </div>
   );

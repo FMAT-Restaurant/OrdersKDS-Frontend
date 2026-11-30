@@ -585,7 +585,7 @@ describe('OrderTicketWidget', () => {
     server.use(
       http.post('*/orders/:orderId/confirm', () =>
         HttpResponse.json(
-          { error: { code: 'INVALID_STATE_TRANSITION', message: 'Fail' } },
+          { error: { code: 'SHIFT_CLOSED', message: 'Fail' } },
           { status: 409 },
         ),
       ),

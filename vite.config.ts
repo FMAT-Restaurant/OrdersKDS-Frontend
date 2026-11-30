@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import { loadEnv } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
+import { createHmac } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 
 // @originjs/vite-plugin-federation ships CJS only. createRequire bridges the
@@ -22,6 +25,120 @@ function buildLocalhostOrigins(ports: readonly number[]): string[] {
 
 const DEFAULT_ALLOWED_ORIGINS = buildLocalhostOrigins(DEFAULT_ALLOWED_PORTS);
 const LOCAL_FEDERATION_ORIGINS = buildLocalhostOrigins(LOCAL_FEDERATION_PORTS);
+const DEV_ALLOWED_ROLES = new Set(['admin', 'chef', 'kitchen', 'waiter']);
+const DEFAULT_DEV_USER_ID = '00000000-0000-0000-0000-000000000001';
+const UUID_V4_LIKE_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function readEnvKeyFromFile(filePath: string, keys: readonly string[]): string | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      if (!keys.includes(key)) continue;
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      if (val) return val;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function resolveDevJwtSecret(cwd: string, env: Record<string, string>): string | null {
+  const fromVite = env.JWT_SECRET?.trim() || env.DEV_JWT_SECRET?.trim();
+  if (fromVite) return fromVite;
+  const fromProcess = process.env.JWT_SECRET?.trim() || process.env.DEV_JWT_SECRET?.trim();
+  if (fromProcess) return fromProcess;
+
+  const candidateFiles = [
+    path.resolve(cwd, '.env.local'),
+    path.resolve(cwd, '.env'),
+    path.resolve(cwd, '..', 'orders-backend', '.env'),
+  ];
+  for (const filePath of candidateFiles) {
+    const found = readEnvKeyFromFile(filePath, ['JWT_SECRET', 'DEV_JWT_SECRET']);
+    if (found) return found;
+  }
+  return null;
+}
+
+function encodeBase64Url(input: Buffer | string): string {
+  return Buffer.from(input).toString('base64url');
+}
+
+function signDevJwt(role: string, userId: string, secret: string): { token: string; exp: number } {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const exp = nowSeconds + 3600 * 12;
+  const header = encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payloadObj: Record<string, unknown> = {
+    sub: userId,
+    user_id: userId,
+    role,
+    roles: [role],
+    iat: nowSeconds,
+    exp,
+  };
+  if (role === 'admin') {
+    payloadObj.permissions = ['*'];
+  }
+  const payload = encodeBase64Url(JSON.stringify(payloadObj));
+  const signature = encodeBase64Url(
+    createHmac('sha256', secret).update(`${header}.${payload}`).digest(),
+  );
+  return { token: `${header}.${payload}.${signature}`, exp };
+}
+
+function devTokenMiddlewarePlugin(cwd: string, env: Record<string, string>): Plugin {
+  return {
+    name: 'orders-dev-token-middleware',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__dev/token', (req, res) => {
+        const reqUrl = new URL(req.url || '/', 'http://localhost');
+        const requestedRole = reqUrl.searchParams.get('role')?.trim().toLowerCase() || 'admin';
+        const role = DEV_ALLOWED_ROLES.has(requestedRole) ? requestedRole : 'admin';
+        const requestedUserId = reqUrl.searchParams.get('userId')?.trim() || '';
+        const userId = UUID_V4_LIKE_REGEX.test(requestedUserId)
+          ? requestedUserId
+          : DEFAULT_DEV_USER_ID;
+        const secret = resolveDevJwtSecret(cwd, env);
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-store');
+        if (!secret) {
+          res.statusCode = 503;
+          res.end(
+            JSON.stringify({
+              error: 'JWT_SECRET not configured in .env.local or ../orders-backend/.env',
+            }),
+          );
+          return;
+        }
+        const { token, exp } = signDevJwt(role, userId, secret);
+        res.statusCode = 200;
+        res.end(
+          JSON.stringify({
+            token,
+            role,
+            userId,
+            expiresAt: exp * 1000,
+          }),
+        );
+      });
+    },
+  };
+}
 
 function parseList(value: string | undefined, fallback: readonly string[]): string[] {
   const parsed = value?.split(/[,\s]+/).map((entry) => entry.trim()).filter(Boolean) ?? [];
@@ -110,8 +227,9 @@ const sharedProxy = {
   },
 };
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '');
+export default defineConfig(({ command, mode }) => {
+  const cwd = process.cwd();
+  const env = loadEnv(mode, cwd, '');
   const allowedOrigins = parseList(env.VITE_CORS_ALLOWED_ORIGINS, DEFAULT_ALLOWED_ORIGINS);
   if (allowedOrigins.includes('*')) {
     throw new Error('VITE_CORS_ALLOWED_ORIGINS must not contain a wildcard origin.');
@@ -153,6 +271,7 @@ export default defineConfig(({ mode }) => {
         },
         shared: ['react', 'react-dom'],
       }),
+      ...(command === 'serve' ? [devTokenMiddlewarePlugin(cwd, env)] : []),
     ],
     test: {
       globals: true,

@@ -54,13 +54,13 @@ function OrderItemUndoBanner({
 }: Readonly<OrderItemUndoBannerProps>) {
   return (
     <div
-      className="mt-1.5 w-full flex flex-wrap items-center justify-between gap-2 p-2 rounded-md bg-amber-50 border border-amber-300 shadow-xs"
+      className="absolute inset-0 z-10 w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md bg-amber-50 border border-amber-300 shadow-xs"
     >
       <div className="flex items-center gap-1.5 min-w-0">
         <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
         <span
           data-testid={`order-item-undo-countdown-${itemId}`}
-          className="text-xs sm:text-sm font-bold text-amber-900 leading-tight"
+          className="text-[11px] sm:text-xs font-bold text-amber-900 leading-tight"
         >
           Listo — pendiente de enviar ({undoSecondsLeft}s)
         </span>
@@ -77,8 +77,8 @@ function OrderItemUndoBanner({
           }
         }}
         className={`min-w-[64px] ${
-          isManyItems ? 'min-h-[40px]' : 'min-h-[44px]'
-        } px-3.5 py-1.5 rounded-control text-xs sm:text-sm font-extrabold bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white shadow-sm flex items-center justify-center cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-amber-500 select-none border-0 shrink-0 ml-auto`}
+          isManyItems ? 'min-h-[34px]' : 'min-h-[38px]'
+        } px-3 py-1 rounded-control text-xs font-extrabold bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white shadow-sm flex items-center justify-center cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-amber-500 select-none border-0 shrink-0 ml-auto`}
       >
         Deshacer
       </button>
@@ -213,6 +213,7 @@ function OrderCardItem({
   isCompact = false,
   isReadOnlyExpired = false,
   allowItemReady = true,
+  isDeliveredOrder = false,
 }: Readonly<{
   item: OrderItem;
   index: number;
@@ -228,6 +229,7 @@ function OrderCardItem({
   isCompact?: boolean;
   isReadOnlyExpired?: boolean;
   allowItemReady?: boolean;
+  isDeliveredOrder?: boolean;
 }>) {
   const itemId = getItemKey(item, index);
   const prepTime = item.preparationTimeText ?? item.preparation_time_text ?? null;
@@ -250,7 +252,11 @@ function OrderCardItem({
         isPendingUndo ? 'rounded-md border border-amber-300 bg-amber-500/15 px-2' : ''
       }`}
     >
-      <div className="flex items-start justify-between gap-2 w-full">
+      <div
+        className={`relative flex items-start justify-between gap-2 w-full ${
+          isCompactDensity ? 'min-h-[40px]' : 'min-h-[44px]'
+        }`}
+      >
         <div className="flex items-baseline gap-1.5 min-w-0 flex-1 flex-wrap">
           <span
             className="text-base sm:text-lg font-black text-fmat-primary shrink-0 min-w-[24px]"
@@ -293,7 +299,28 @@ function OrderCardItem({
             </span>
           )}
 
-          {!isPendingUndo && !isReadOnlyExpired && (allowItemReady || isFinished) && (
+          {!isPendingUndo && !isReadOnlyExpired && isFinished && isDeliveredOrder && (
+            <span
+              data-testid={`order-item-delivered-${itemId}`}
+              className="min-h-[36px] px-2.5 py-1 rounded-control text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 select-none"
+            >
+              <svg
+                aria-hidden="true"
+                className="w-3.5 h-3.5 text-emerald-600"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+              </svg>
+              <span>Entregado</span>
+            </span>
+          )}
+
+          {!isPendingUndo &&
+            !isReadOnlyExpired &&
+            !(isFinished && isDeliveredOrder) &&
+            (allowItemReady || isFinished) && (
             <OrderItemReadyButton
               itemId={itemId}
               itemName={item.name}
@@ -324,17 +351,17 @@ function OrderCardItem({
             </button>
           )}
         </div>
-      </div>
 
-      {isPendingUndo && (
-        <OrderItemUndoBanner
-          itemId={itemId}
-          itemName={item.name}
-          undoSecondsLeft={undoSecondsLeft}
-          isManyItems={isCompactDensity}
-          onUndo={onUndo}
-        />
-      )}
+        {isPendingUndo && (
+          <OrderItemUndoBanner
+            itemId={itemId}
+            itemName={item.name}
+            undoSecondsLeft={undoSecondsLeft}
+            isManyItems={isCompactDensity}
+            onUndo={onUndo}
+          />
+        )}
+      </div>
 
       {showDetails && Boolean(item.modifiers?.length) && (
         <OrderItemModifiers
@@ -1003,6 +1030,7 @@ export function OrderCard({
               isCompact={isCompact}
               isReadOnlyExpired={isOrderExpired}
               allowItemReady={allowItemReady}
+              isDeliveredOrder={order.status === 'DELIVERED'}
             />
           );
         })}
