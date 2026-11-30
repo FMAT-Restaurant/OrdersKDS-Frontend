@@ -473,5 +473,85 @@ describe('OrderTicketWidget Creation and Event Bus Suite', () => {
       localStorage.removeItem('fmat_restaurant_auth_session');
     }
   });
+
+  it('omits diningSessionId when creating a takeaway draft even if diningSessionId prop is passed', async () => {
+    let capturedCreateBody: Record<string, unknown> | null = null;
+
+    server.use(
+      http.post('*/orders', async ({ request }) => {
+        capturedCreateBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          id: 'ord-takeaway-55',
+          orderId: 'ord-takeaway-55',
+          orderNumber: 210,
+          status: OrderStatus.CREATED,
+          version: 1,
+          tableNumber: null,
+          isTakeaway: true,
+          diningSessionId: null,
+          totalAmount: 115,
+          createdAt: '2026-11-30T00:00:00Z',
+          items: [],
+        });
+      }),
+      http.patch('*/orders/ord-takeaway-55/items', async () => {
+        return HttpResponse.json({
+          id: 'ord-takeaway-55',
+          orderId: 'ord-takeaway-55',
+          orderNumber: 210,
+          status: OrderStatus.CREATED,
+          version: 2,
+          tableNumber: null,
+          isTakeaway: true,
+          diningSessionId: null,
+          totalAmount: 115,
+          createdAt: '2026-11-30T00:00:00Z',
+          items: [
+            {
+              id: 'item-501',
+              dishId: 'PLATE-QUES-01',
+              name: 'Quesadilla de Oaxaca',
+              quantity: 1,
+              unitPrice: 115,
+              status: 'PENDING',
+            },
+          ],
+        });
+      }),
+    );
+
+    render(
+      <OrderTicketWidget
+        diningSessionId="00000000-0000-4000-8000-000000000099"
+        tokenProvider={async () => 'test-token'}
+        apiBaseUrl="http://localhost"
+      />,
+    );
+
+    const takeawayCheckbox = await screen.findByTestId('draft-takeaway-checkbox');
+    fireEvent.click(takeawayCheckbox);
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('fmat:orden:add-item', {
+          detail: {
+            dishId: 'PLATE-QUES-01',
+            name: 'Quesadilla de Oaxaca',
+            quantity: 1,
+            unitPrice: 115,
+          },
+        }),
+      );
+    });
+
+    const saveDraftBtn = await screen.findByTestId('order-ticket-create-draft-btn');
+    fireEvent.click(saveDraftBtn);
+
+    await waitFor(() => {
+      expect(capturedCreateBody).not.toBeNull();
+      expect(capturedCreateBody?.isTakeaway).toBe(true);
+      expect(capturedCreateBody?.diningSessionId).toBeUndefined();
+    });
+  });
 });
 

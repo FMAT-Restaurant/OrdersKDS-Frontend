@@ -259,6 +259,9 @@ interface CachedDevToken {
   readonly expiresAt: number;
 }
 
+const DEV_TOKEN_CACHE_MARGIN_MS = 60_000;
+const DEV_TOKEN_FALLBACK_TTL_MS = 3_600_000;
+
 const devTokenCache = new Map<string, CachedDevToken>();
 
 export function clearDevSignedTokenCache(): void {
@@ -285,6 +288,28 @@ export function generateLocalDevToken(role = 'admin'): string {
   return `${header}.${claims}.devsignature`;
 }
 
+async function parseDevSignedTokenResponse(
+  response: Response,
+  now: number,
+): Promise<CachedDevToken | null> {
+  if (!response.ok) {
+    return null;
+  }
+  const contentType = response.headers?.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    return null;
+  }
+  const data = (await response.json()) as { token?: unknown; expiresAt?: unknown };
+  if (typeof data.token !== 'string' || data.token.length === 0) {
+    return null;
+  }
+  const expiresAt =
+    typeof data.expiresAt === 'number' && Number.isFinite(data.expiresAt)
+      ? data.expiresAt
+      : now + DEV_TOKEN_FALLBACK_TTL_MS;
+  return { token: data.token, expiresAt };
+}
+
 /**
  * Fetches a real HS256-signed JWT from Vite serve middleware (`/__dev/token`) in DEV mode.
  * Falls back to `generateLocalDevToken(role)` when middleware is unavailable (e.g. unit tests).
@@ -295,7 +320,7 @@ export async function fetchDevSignedToken(role = 'admin'): Promise<string> {
   }
   const now = Date.now();
   const cached = devTokenCache.get(role);
-  if (cached && cached.expiresAt - now > 60_000) {
+  if (cached && cached.expiresAt - now > DEV_TOKEN_CACHE_MARGIN_MS) {
     return cached.token;
   }
 
@@ -307,19 +332,10 @@ export async function fetchDevSignedToken(role = 'admin'): Promise<string> {
     const response = await fetch(`/__dev/token?role=${encodeURIComponent(role)}`, {
       cache: 'no-store',
     });
-    if (response.ok) {
-      const contentType = response.headers?.get('content-type') ?? '';
-      if (contentType.includes('application/json')) {
-        const data = (await response.json()) as { token?: unknown; expiresAt?: unknown };
-        if (typeof data.token === 'string' && data.token.length > 0) {
-          const expiresAt =
-            typeof data.expiresAt === 'number' && Number.isFinite(data.expiresAt)
-              ? data.expiresAt
-              : now + 3600_000;
-          devTokenCache.set(role, { token: data.token, expiresAt });
-          return data.token;
-        }
-      }
+    const parsed = await parseDevSignedTokenResponse(response, now);
+    if (parsed) {
+      devTokenCache.set(role, parsed);
+      return parsed.token;
     }
   } catch {
     // Vite dev middleware is not mounted (e.g. unit tests / mocked environment).

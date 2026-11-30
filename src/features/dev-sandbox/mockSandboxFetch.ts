@@ -28,6 +28,18 @@ const REDO_ITEM_REGEX = /\/orders\/([^/]+)\/items\/([^/]+)\/redo/;
 const READY_ITEM_REGEX = /\/orders\/([^/]+)\/items\/([^/]+)\/ready/;
 const REJECT_ITEM_REGEX = /\/orders\/([^/]+)\/items\/([^/]+)\/kitchen-reject/;
 export const DEFAULT_WAITER_ID = '00000000-0000-0000-0000-000000000001';
+
+let sandboxSessionCounter = 0;
+
+export function createSandboxDiningSessionId(): string {
+  const randomUuid = globalThis.crypto?.randomUUID?.();
+  if (randomUuid) {
+    return randomUuid;
+  }
+  sandboxSessionCounter += 1;
+  const suffix = sandboxSessionCounter.toString(16).padStart(12, '0').slice(-12);
+  return `10000000-0000-4000-8000-${suffix}`;
+}
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const preRedoNotesMap = new Map<string, string | null>();
 

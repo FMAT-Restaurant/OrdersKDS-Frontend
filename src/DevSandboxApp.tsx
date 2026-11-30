@@ -8,6 +8,7 @@ import {
   SEED_ORDER_ITEMS,
   UI_PRESET_ITEMS,
   createSandboxController,
+  createSandboxDiningSessionId,
   type PresetItemConfig,
   type SandboxController,
   type SandboxSimAction,
@@ -69,18 +70,6 @@ const DEV_ROLE_OPTIONS: readonly DevRoleOption[] = [
 ];
 
 const defaultDevTokenProvider: TokenProvider = () => Promise.resolve(generateLocalDevToken('admin'));
-
-let sandboxSessionCounter = 0;
-
-function createSandboxDiningSessionId(): string {
-  const randomUuid = globalThis.crypto?.randomUUID?.();
-  if (randomUuid) {
-    return randomUuid;
-  }
-  sandboxSessionCounter += 1;
-  const suffix = sandboxSessionCounter.toString(16).padStart(12, '0').slice(-12);
-  return `10000000-0000-4000-8000-${suffix}`;
-}
 
 function DevNavbar({
   view,
