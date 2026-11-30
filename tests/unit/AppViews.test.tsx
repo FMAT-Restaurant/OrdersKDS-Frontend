@@ -8,6 +8,7 @@ import { UserRole } from '../../src/shared/types/auth.ts';
 
 let capturedProps: {
   orderId?: string;
+  diningSessionId?: string;
   onCreateNewOrder?: () => void;
   onOrderSubmitted?: (id: string) => void;
   fetchFn?: typeof fetch;
@@ -447,6 +448,9 @@ describe('App Dev View Switcher and Shared Sandbox (AppViews)', () => {
       expect(screen.getByText(/OrderTicketWidget Active Order: draft/)).toBeInTheDocument();
       expect(capturedProps.fetchFn).toBeUndefined();
       expect(capturedProps.WebSocketClass).toBeUndefined();
+      const firstSessionId = capturedProps.diningSessionId;
+      expect(firstSessionId).toBeDefined();
+      expect(firstSessionId).not.toBe('00000000-0000-0000-0000-000000000099');
 
       const eventListener = vi.fn();
       window.addEventListener('fmat:orden:add-item', eventListener);
@@ -467,9 +471,27 @@ describe('App Dev View Switcher and Shared Sandbox (AppViews)', () => {
       fireEvent.click(screen.getByTestId('mock-create-new-order-btn'));
       expect(screen.getByText('Live Backend')).toBeInTheDocument();
       expect(capturedProps.fetchFn).toBeUndefined();
+      expect(capturedProps.diningSessionId).toBeDefined();
+      expect(capturedProps.diningSessionId).not.toBe(firstSessionId);
 
       fireEvent.click(screen.getByRole('button', { name: /ver en kds cocina/i }));
       expect(screen.getByTestId('mock-kds-app')).toHaveAttribute('data-has-mock-client', 'false');
+    });
+
+    it('rotates the DevSandboxApp diningSessionId whenever starting a new order draft', async () => {
+      render(<App />);
+      await screen.findByTestId('mock-kds-app');
+
+      fireEvent.click(screen.getByRole('button', { name: /orden mesero/i }));
+      fireEvent.click(screen.getByTestId('sandbox-backend-new-order-btn'));
+      const firstSessionId = capturedProps.diningSessionId;
+      expect(firstSessionId).toBeDefined();
+      expect(firstSessionId).not.toBe('00000000-0000-0000-0000-000000000099');
+
+      fireEvent.click(screen.getByTestId('sandbox-backend-new-order-btn'));
+      const secondSessionId = capturedProps.diningSessionId;
+      expect(secondSessionId).toBeDefined();
+      expect(secondSessionId).not.toBe(firstSessionId);
     });
   });
 });

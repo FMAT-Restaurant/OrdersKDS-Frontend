@@ -70,6 +70,18 @@ const DEV_ROLE_OPTIONS: readonly DevRoleOption[] = [
 
 const defaultDevTokenProvider: TokenProvider = () => Promise.resolve(generateLocalDevToken('admin'));
 
+let sandboxSessionCounter = 0;
+
+function createSandboxDiningSessionId(): string {
+  const randomUuid = globalThis.crypto?.randomUUID?.();
+  if (randomUuid) {
+    return randomUuid;
+  }
+  sandboxSessionCounter += 1;
+  const suffix = sandboxSessionCounter.toString(16).padStart(12, '0').slice(-12);
+  return `10000000-0000-4000-8000-${suffix}`;
+}
+
 function DevNavbar({
   view,
   selectedRole,
@@ -434,6 +446,7 @@ function TicketQuickLifecycleControls({
 function TicketViewContent({
   widgetInstanceKey,
   selectedOrderId,
+  draftDiningSessionId,
   isBackendMode,
   mockFetch,
   tokenProvider,
@@ -445,6 +458,7 @@ function TicketViewContent({
 }: Readonly<{
   widgetInstanceKey: number;
   selectedOrderId: string;
+  draftDiningSessionId: string;
   isBackendMode: boolean;
   mockFetch: typeof fetch;
   tokenProvider: TokenProvider;
@@ -496,7 +510,7 @@ function TicketViewContent({
           WebSocketClass={
             isBackendMode ? undefined : (MockWebSocket as unknown as typeof WebSocket)
           }
-          diningSessionId="00000000-0000-0000-0000-000000000099"
+          diningSessionId={draftDiningSessionId}
           entityLabel="orden"
           allowRemoveAllItems
           onOrderSubmitted={onOrderSubmitted}
@@ -550,6 +564,9 @@ export function DevSandboxApp({
   const [view, setView] = useState<DevViewMode>('kds');
   const [selectedRole, setSelectedRole] = useState<UserRole>(effectiveRole ?? UserRole.ADMIN);
   const [selectedOrderId, setSelectedOrderId] = useState<string>('ord-mesa-4');
+  const [draftDiningSessionId, setDraftDiningSessionId] = useState<string>(() =>
+    createSandboxDiningSessionId(),
+  );
   const [widgetInstanceKey, setWidgetInstanceKey] = useState<number>(0);
   const [customOrderId, setCustomOrderId] = useState<string>('');
   const [isBackendMode, setIsBackendMode] = useState<boolean>(false);
@@ -610,10 +627,12 @@ export function DevSandboxApp({
   }, []);
 
   const handleStartBlankDraft = useCallback(() => {
+    setDraftDiningSessionId(createSandboxDiningSessionId());
     applyTicketSelection(false, '');
   }, [applyTicketSelection]);
 
   const handleStartBackendBlankDraft = useCallback(() => {
+    setDraftDiningSessionId(createSandboxDiningSessionId());
     applyTicketSelection(true, '');
     void queryClient.invalidateQueries({ queryKey: ['kds'] });
   }, [applyTicketSelection]);
@@ -636,6 +655,7 @@ export function DevSandboxApp({
   }, [applyTicketSelection, customOrderId]);
 
   const handleWidgetCreateNewOrder = useCallback(() => {
+    setDraftDiningSessionId(createSandboxDiningSessionId());
     setSelectedOrderId('');
     if (!isBackendMode) {
       setIsMockKds(true);
@@ -730,6 +750,7 @@ export function DevSandboxApp({
           <TicketViewContent
             widgetInstanceKey={widgetInstanceKey}
             selectedOrderId={selectedOrderId}
+            draftDiningSessionId={draftDiningSessionId}
             isBackendMode={isBackendMode}
             mockFetch={sandbox.mockFetch}
             tokenProvider={activeTokenProvider}

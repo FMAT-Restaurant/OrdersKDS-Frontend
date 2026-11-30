@@ -69,7 +69,7 @@ export async function executeCreateOrderSequence({
       {
         tableNumber,
         isTakeaway,
-        diningSessionId,
+        diningSessionId: isTakeaway ? undefined : diningSessionId,
       },
       OrderSchema,
     );
@@ -306,7 +306,7 @@ export function useOrderTicketActions({
         api,
         tableNumber: tableNum,
         isTakeaway: draftIsTakeaway,
-        diningSessionId: effectiveDiningSessionId,
+        diningSessionId: draftIsTakeaway ? undefined : effectiveDiningSessionId,
         items: draftItems,
         confirm,
         existingOrderId: pendingDraftOrderIdRef.current,

@@ -346,6 +346,7 @@ export const SEED_ORDER_ITEMS: readonly PresetItemConfig[] = [
   { id: '11111111-1111-1111-1111-111111111111', label: 'Seed Reservada' },
   { id: '22222222-2222-2222-2222-222222222222', label: 'Seed En Prep' },
   { id: '33333333-3333-3333-3333-333333333333', label: 'Seed Entregada (Rehacer Real)' },
+  { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', label: 'Seed Para Llevar Entregada' },
   { id: '77777777-7777-7777-7777-777777777777', label: 'Seed Rechazada' },
   { id: '88888888-8888-8888-8888-888888888888', label: 'Seed Caducada (>15m)' },
 ];
