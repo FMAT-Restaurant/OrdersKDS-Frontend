@@ -27,6 +27,8 @@ const DEFAULT_ALLOWED_ORIGINS = buildLocalhostOrigins(DEFAULT_ALLOWED_PORTS);
 const LOCAL_FEDERATION_ORIGINS = buildLocalhostOrigins(LOCAL_FEDERATION_PORTS);
 const DEV_ALLOWED_ROLES = new Set(['admin', 'chef', 'kitchen', 'waiter']);
 const DEFAULT_DEV_USER_ID = '00000000-0000-0000-0000-000000000001';
+const DEFAULT_DEV_JWT_ISSUER = 'urn:fmat:restaurant:auth';
+const DEFAULT_DEV_JWT_AUDIENCE = 'urn:fmat:restaurant';
 const UUID_V4_LIKE_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -78,11 +80,18 @@ function encodeBase64Url(input: Buffer | string): string {
   return Buffer.from(input).toString('base64url');
 }
 
-function signDevJwt(role: string, userId: string, secret: string): { token: string; exp: number } {
+function signDevJwt(
+  role: string,
+  userId: string,
+  secret: string,
+  audience = DEFAULT_DEV_JWT_AUDIENCE,
+): { token: string; exp: number } {
   const nowSeconds = Math.floor(Date.now() / 1000);
   const exp = nowSeconds + 3600 * 12;
   const header = encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payloadObj: Record<string, unknown> = {
+    iss: DEFAULT_DEV_JWT_ISSUER,
+    aud: audience,
     sub: userId,
     user_id: userId,
     role,
@@ -114,6 +123,8 @@ function devTokenMiddlewarePlugin(cwd: string, env: Record<string, string>): Plu
           ? requestedUserId
           : DEFAULT_DEV_USER_ID;
         const secret = resolveDevJwtSecret(cwd, env);
+        const audience =
+          env.JWT_AUDIENCE?.trim() || process.env.JWT_AUDIENCE?.trim() || DEFAULT_DEV_JWT_AUDIENCE;
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Cache-Control', 'no-store');
         if (!secret) {
@@ -125,7 +136,7 @@ function devTokenMiddlewarePlugin(cwd: string, env: Record<string, string>): Plu
           );
           return;
         }
-        const { token, exp } = signDevJwt(role, userId, secret);
+        const { token, exp } = signDevJwt(role, userId, secret, audience);
         res.statusCode = 200;
         res.end(
           JSON.stringify({

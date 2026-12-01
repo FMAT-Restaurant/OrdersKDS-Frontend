@@ -12,6 +12,7 @@ export const UserRole = {
 } as const;
 
 export type UserRole = typeof UserRole[keyof typeof UserRole];
+export type ShellViewMode = 'kds' | 'ticket';
 
 export interface AuthContext {
   userId: string;
@@ -162,6 +163,25 @@ export function hasWaiterModuleAccess(user?: ShellUser | null): boolean {
   return Boolean(
     user.permissions?.includes('orders:orders:view') && !hasKitchenModuleAccess(user),
   );
+}
+
+/**
+ * Determine initial shell view based on build mode and user permissions:
+ * - Waiter-only users always start in 'ticket'.
+ * - `ordenesApp` (`production` build on port 5177) starts in 'ticket' when waiter access exists.
+ * - `cocinaApp` (`cocina` build on port 5179) and dev/test harness default to 'kds'.
+ */
+export function resolveInitialShellView(
+  user: ShellUser,
+  mode: string = import.meta.env.MODE,
+): ShellViewMode {
+  if (!hasKitchenModuleAccess(user) && hasWaiterModuleAccess(user)) {
+    return 'ticket';
+  }
+  if (mode === 'production' && hasWaiterModuleAccess(user)) {
+    return 'ticket';
+  }
+  return 'kds';
 }
 
 /**

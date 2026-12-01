@@ -255,7 +255,7 @@ If `pnpm-lock.yaml` changed after a `git pull`, run `pnpm install` (without `--f
 #### 6.4 Working without the backend (Dev Sandbox & MSW)
 
 - **Automated tests (Vitest / Playwright):** MSW handlers and fixtures live in `tests/mocks/` and `e2e/fixtures/`.
-- **Interactive local sandbox:** When running `pnpm dev` (`import.meta.env.DEV === true`) without a session in `localStorage`, `DevSandboxApp` (`src/DevSandboxApp.tsx` + `src/features/dev-sandbox/mockSandboxFetch.ts`) provides role/view switching (`Admin`, `Chef`, `Cocinero`, `Mesero`) and in-memory simulated flows (`Simulación UI` / `KDS: Memoria Compartida`). Its built-in `generateLocalDevToken()` uses `.devsignature`, so calls to real `orders-backend` return `401` unless you authenticate with a signed JWT from `scripts/dev_token.py`.
+- **Interactive local sandbox:** When running `pnpm dev` (`import.meta.env.DEV === true`) without a session in `localStorage`, `DevSandboxApp` (`src/DevSandboxApp.tsx` + `src/features/dev-sandbox/mockSandboxFetch.ts`) supports both in-memory simulated flows (`Simulación UI` / `KDS: Memoria Compartida`) and **Backend Real** mode with role/view switching (`Admin`, `Chef`, `Cocinero`, `Mesero`). In **Backend Real** mode, Vite's dev middleware (`/__dev/token` in `vite.config.ts`) automatically signs real HS256 JWTs (including `iss: "urn:fmat:restaurant:auth"` and `aud: "urn:fmat:restaurant"` for Kong) by reading `JWT_SECRET` from `.env.local`, `.env`, or `../orders-backend/.env`, and exposes the **`Integración Sala`** bar to set/regenerate `Session ID` and `Waiter ID (UUID v4)` without touching `localStorage`. It only falls back to an unsigned `.devsignature` token (which the real backend rejects with `401`) if no `JWT_SECRET` is present in any of those files.
 
 #### 6.5 Testing Module Federation remotes (`ordenesApp` & `cocinaApp`)
 
@@ -304,14 +304,16 @@ curl.exe -I http://localhost:5177/
 curl.exe -I -H "Origin: http://localhost:3000" http://localhost:5177/assets/remoteEntry.js
 ```
 
-> **Production Security Behavior in Docker (`Sesión requerida`):**
-> `getStoredSessionUser()` and `getStoredSessionToken()` intentionally return `null` when `!import.meta.env.DEV`. Production Docker builds never read JWTs from `localStorage`, so opening the standalone container directly without **Auth-Frontend Shell** is expected to display **`Sesión requerida`**. To test authenticated flows on the final Docker image, load it inside **Auth-Frontend Shell** (which injects `token`, `tokenProvider`, and `currentUser` in memory via props).
+> **Production Security Behavior in Docker (`Sesión requerida`) & Initial View:**
+> `getStoredSessionUser()` and `getStoredSessionToken()` intentionally return `null` when `!import.meta.env.DEV`. Production Docker builds never read JWTs from `localStorage`, so opening the standalone container directly without **Auth-Frontend Shell** is expected to display **`Sesión requerida`**. To test authenticated flows on the final Docker image, load it inside **Auth-Frontend Shell** (which injects `token`, `tokenProvider`, and `currentUser` in memory via props). Additionally, `ordenesApp` (default `production` build on `:5177`) opens multi-role/`ADMIN` users on **Gestión de Órdenes**, whereas `cocinaApp` (`BUILD_MODE=cocina` on `:5179`) opens directly on **KDS Cocina**.
+>
+> **Port `5177` Notice (`orders-frontend` Docker vs `pnpm dev`):** Both the `orders-frontend` Docker container and `pnpm dev` bind to host port `5177` (`strictPort: true`). If you started the Docker container in Step 0 and want to run `pnpm dev` in Step 3, run `docker stop orders-frontend` first (leaving `orders-backend` running in Docker on `:8000`).
 
 > [!IMPORTANT]
 > **Mandatory Pre-Sprint-Close Verification in Docker:** Use `pnpm dev` (`:5177`) alongside `orders-backend` in Docker for fast daily development and RabbitMQ integration testing. **Before closing any sprint or handing off to Auth/Staging, you must rebuild and verify the final Docker container** (`docker build --no-cache`, `200 OK` on `/` and `/assets/remoteEntry.js`, CSP/CORS headers, `Sesión requerida` gate, and Auth Shell integration) so you do not become biased toward `pnpm dev`-only behavior.
 
 > **Optional / Advanced — Separate `cocinaApp` image (`:5179`, only for 6-module Auth Shell + Kong dual-remote integration `INT-06`/`INT-07`):**
-> `vite.config.ts` sets the Module Federation remote name (`ordenesApp` vs `cocinaApp`) and default Kong API prefix (`/api/v1/orders` vs `/api/v1/kitchen`) at build time. Only when integrating with the **Auth Shell + Kong** team setup that explicitly loads two separate remotes (`ordenesApp` on `:5177` and `cocinaApp` on `:5179`), also build the kitchen remote image:
+> `vite.config.ts` sets the Module Federation remote name (`ordenesApp` vs `cocinaApp`), initial shell view (`ticket` for `ordenesApp` vs `kds` for `cocinaApp`), and default Kong API prefix (`/api/v1/orders` vs `/api/v1/kitchen`) at build time. Only when integrating with the **Auth Shell + Kong** team setup that explicitly loads two separate remotes (`ordenesApp` on `:5177` and `cocinaApp` on `:5179`), also build the kitchen remote image:
 > ```powershell
 > docker build --build-arg BUILD_MODE=cocina -t cocina-frontend:latest .
 > docker rm -f cocina-frontend 2>$null
@@ -344,7 +346,7 @@ Choose the backend mode matching your test:
   docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --build --no-deps api workers
   docker exec ordenes-api-ci alembic upgrade head
   ```
-  From a separate host terminal (without those `$env:` overrides), seed demo data: `python scripts/seed_demo.py --reset`.
+  From a separate host terminal (without those `$env:` overrides), seed demo data: `python scripts/seed_demo.py --reset` (or pass `--waiter-id <UUIDv4>` when testing live integration with Floor/Sala, which validates strict UUID v4).
   *(Running `pnpm dev` in `:5177` still sends all REST and WebSocket traffic to `orders-backend` on `:8000` in Docker, so `ordenes-workers-ci` publishes and consumes directly on the **real RabbitMQ broker (CloudAMQP)**).*
 
 #### Step 2 — Configure `.env.local` in `orders-frontend` (Terminal 3)
@@ -361,9 +363,12 @@ Copy-Item .env.example .env.local -Force
 
 > **How `auto` works (and what to avoid):** `resolveDefaultApiBaseUrl()` and `resolveDefaultWsBaseUrl()` automatically target `http://<host>:8000/api/v1/orders` (`ws://.../api/v1/orders`) in standard mode and `http://<host>:8000/api/v1/kitchen` in `cocina` mode. Always keep `VITE_API_BASE_URL=auto` and `VITE_WS_URL=auto` for local Docker/host runs (do **not** set `VITE_WS_URL=ws://localhost:8000/ws`, which duplicates the path to `/ws/ws/waiter` and causes `403 Forbidden`).
 
-#### Step 3 — Start the Frontend (`pnpm dev`) and Load a Signed Dev JWT
+#### Step 3 — Start the Frontend (`pnpm dev`) Against Real `orders-backend`
 
 ```powershell
+# If the standalone orders-frontend Docker container from Step 0 is running on :5177, stop it first:
+docker stop orders-frontend 2>$null
+
 # Development server (HMR) on http://localhost:5177
 pnpm dev
 
@@ -371,7 +376,15 @@ pnpm dev
 # pnpm run dev:federation         -> http://localhost:5177
 ```
 
-To authenticate `http://localhost:5177` (`pnpm dev`, where `import.meta.env.DEV === true`) against real `orders-backend` (`:8000`):
+**Option A — Automatic dev JWT signing in `DevSandboxApp` (Recommended):**
+
+1. Open `http://localhost:5177` (`pnpm dev`, with no manual session in `localStorage`) and switch the top toggle to **Backend Real (`:8000`)**.
+2. Vite's `/__dev/token` middleware automatically signs HS256 JWTs (with `iss` + `aud` for Kong) using `JWT_SECRET` from `.env.local`, `.env`, or `../orders-backend/.env` whenever you switch roles (`Admin`, `Chef`, `Cocinero`, `Mesero`) or user IDs.
+3. In **Backend Real** mode, use the **`Integración Sala`** bar directly in the UI to paste or regenerate `Session ID` and `Waiter ID (UUID v4)` (no browser console needed), or use the simulated in-memory mode (`Simulación UI` / `KDS: Memoria Compartida`) when `orders-backend` is offline.
+
+**Option B — Optional manual JWT override via `localStorage`:**
+
+Useful only if you want to bypass `DevSandboxApp` or test a specific token generated externally in `orders-backend`:
 
 1. In `orders-backend`, generate a signed JWT matching `DEFAULT_WAITER_ID` (reads `JWT_SECRET` from `orders-backend/.env`):
    ```powershell
@@ -391,11 +404,11 @@ To authenticate `http://localhost:5177` (`pnpm dev`, where `import.meta.env.DEV 
    }));
    location.reload();
    ```
-   *(See [docs/guia_pruebas_token_desarrollo.md](docs/guia_pruebas_token_desarrollo.md) for `chef`, `kitchen`, and `waiter` presets. Removing `fmat_restaurant_auth_session` in `pnpm dev` opens `DevSandboxApp` for in-memory UI mocks via `Simulación UI` / `KDS: Memoria Compartida`.)*
+   *(See [docs/guia_pruebas_token_desarrollo.md](docs/guia_pruebas_token_desarrollo.md) for `chef`, `kitchen`, and `waiter` presets.)*
 
 #### Step 4 — Manual Verification with Seeded Data (`seed_demo.py --reset`)
 
-Each `seed_demo.py` run assigns **new random UUIDv4 IDs** printed in Terminal 1 (`OrderId: <uuid>`) and visible in the KDS cards / `GET /orders` by Shift **Folio (`#1`–`#8`)**:
+Each `seed_demo.py` run assigns **new random UUIDv4 IDs** printed in Terminal 1 (`OrderId: <uuid>` and dine-in `SessionId: <uuid>`) and visible in the KDS cards / `GET /orders` by Shift **Folio (`#1`–`#9`)**:
 
 | Folio | Location | Initial Status | Where it appears & what to test |
 |---|---|---|---|
@@ -407,6 +420,7 @@ Each `seed_demo.py` run assigns **new random UUIDv4 IDs** printed in Terminal 1 
 | `#6` | **Mesa 15** | `RESERVED` | Multi-station items (`parrilla` + `fria`) for KDS station selector filtering. |
 | `#7` | **Mesa 9** | `REJECTED` | Shows `rejectionDetails` in `OrderTicketWidget` for modification or cancellation. |
 | `#8` | **Mesa 11** | `RESERVED` | Reserved > 15 min ago; appears in the **"Caducados"** KDS tab with 10 min grace countdown. |
+| `#9` | **Para llevar** | `DELIVERED` | **Entregadas** tab in KDS / `OrderTicketWidget` (`isTakeaway: true`, `dining_session_id: null`). Test takeaway bill closure (`POST .../request-bill` with `sessionId: null`) against Payments (`OBS-02`). |
 
 Reset seeded state with fresh random UUIDv4s at any time from **Terminal 1** (`orders-backend`):
 ```powershell
@@ -556,7 +570,17 @@ Fallos comunes y soluciones:
 
 > **No necesitas** instalar Python ni PostgreSQL para correr pruebas unitarias o E2E con mocks MSW/Playwright. Para probar flujos reales de punta a punta, levanta `orders-backend` (ver §7).
 
-#### 5.2 Notas específicas de Windows
+#### 5.2 Extensiones de VS Code (recomendadas)
+
+| Extensión | ID | Propósito |
+|---|---|---|
+| ESLint | `dbaeumer.vscode-eslint` | Errores de lint en el editor |
+| Prettier | `esbenp.prettier-vscode` | Formateo automático al guardar |
+| SonarLint | `SonarSource.sonarlint-vscode` | Problemas de calidad en vivo |
+| Tailwind CSS IntelliSense | `bradlc.vscode-tailwindcss` | Autocompletado para clases Tailwind |
+| Playwright Test for VS Code | `ms-playwright.playwright` | Ejecutar/depurar tests E2E en el editor |
+
+#### 5.3 Notas específicas de Windows
 
 1. Docker Desktop requiere **WSL 2**. Si lo solicita, ejecuta en PowerShell como administrador y reinicia:
    ```powershell
@@ -567,7 +591,7 @@ Fallos comunes y soluciones:
    Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
    ```
 
-#### 5.3 Verificar la instalación
+#### 5.4 Verificar la instalación
 
 ```powershell
 git --version           # 2.40 o superior
@@ -576,7 +600,7 @@ pnpm --version          # 9.x (fijado 9.15.9)
 docker --version        # Docker version 24 o superior (para backend / contenedores)
 ```
 
-#### 5.4 Puertos que deben estar libres
+#### 5.5 Puertos que deben estar libres
 
 | Puerto | Servicio |
 |---|---|
@@ -650,7 +674,7 @@ Si `pnpm-lock.yaml` cambió tras un `git pull`, ejecuta `pnpm install` (sin `--f
 #### 6.4 Trabajar sin el backend (Sandbox de desarrollo y MSW)
 
 - **Pruebas automatizadas (Vitest / Playwright):** Los handlers y fixtures MSW viven en `tests/mocks/` y `e2e/fixtures/`.
-- **Sandbox interactivo local:** Al correr `pnpm dev` (`import.meta.env.DEV === true`) sin sesión en `localStorage`, `DevSandboxApp` (`src/DevSandboxApp.tsx` + `src/features/dev-sandbox/mockSandboxFetch.ts`) ofrece selector de rol/vista y datos simulados en memoria (`Simulación UI` / `KDS: Memoria Compartida`). Su `generateLocalDevToken()` usa `.devsignature`, por lo que `orders-backend` real lo rechaza con `401` salvo que cargues un JWT firmado con `scripts/dev_token.py`.
+- **Sandbox interactivo local:** Al correr `pnpm dev` (`import.meta.env.DEV === true`) sin sesión en `localStorage`, `DevSandboxApp` (`src/DevSandboxApp.tsx` + `src/features/dev-sandbox/mockSandboxFetch.ts`) soporta tanto flujos simulados en memoria (`Simulación UI` / `KDS: Memoria Compartida`) como el modo **Backend Real** con selector de rol/vista (`Admin`, `Chef`, `Cocinero`, `Mesero`). En modo **Backend Real**, el middleware dev de Vite (`/__dev/token` en `vite.config.ts`) firma automáticamente JWTs HS256 reales (incluyendo `iss: "urn:fmat:restaurant:auth"` y `aud: "urn:fmat:restaurant"` para Kong) leyendo `JWT_SECRET` desde `.env.local`, `.env` o `../orders-backend/.env`, y muestra la barra **`Integración Sala`** para definir/regenerar `Session ID` y `Waiter ID (UUID v4)` sin tocar `localStorage`. Solo recurre a un token sin firmar con `.devsignature` (que el backend real rechaza con `401`) si no existe `JWT_SECRET` en ninguno de esos archivos.
 
 #### 6.5 Probar los remotos de Module Federation (`ordenesApp` y `cocinaApp`)
 
@@ -699,14 +723,16 @@ curl.exe -I http://localhost:5177/
 curl.exe -I -H "Origin: http://localhost:3000" http://localhost:5177/assets/remoteEntry.js
 ```
 
-> **Comportamiento de Seguridad en Docker (`Sesión requerida`):**
-> `getStoredSessionUser()` y `getStoredSessionToken()` devuelven `null` intencionalmente cuando `!import.meta.env.DEV`. Las compilaciones de producción en Docker nunca leen JWT desde `localStorage`, por lo que abrir el contenedor de forma aislada sin **Auth-Frontend Shell** mostrará correctamente **`Sesión requerida`**. Para probar flujos autenticados sobre la imagen final de Docker, cárgala dentro de **Auth-Frontend Shell** (que inyecta `token`, `tokenProvider` y `currentUser` en memoria por props).
+> **Comportamiento de Seguridad en Docker (`Sesión requerida`) y Vista Inicial:**
+> `getStoredSessionUser()` y `getStoredSessionToken()` devuelven `null` intencionalmente cuando `!import.meta.env.DEV`. Las compilaciones de producción en Docker nunca leen JWT desde `localStorage`, por lo que abrir el contenedor de forma aislada sin **Auth-Frontend Shell** mostrará correctamente **`Sesión requerida`**. Para probar flujos autenticados sobre la imagen final de Docker, cárgala dentro de **Auth-Frontend Shell** (que inyecta `token`, `tokenProvider` y `currentUser` en memoria por props). Además, `ordenesApp` (build `production` por defecto en `:5177`) abre a usuarios multi-rol/`ADMIN` en **Gestión de Órdenes**, mientras que `cocinaApp` (`BUILD_MODE=cocina` en `:5179`) abre directamente en **KDS Cocina**.
+>
+> **Aviso de puerto `5177` (Docker `orders-frontend` vs `pnpm dev`):** Tanto el contenedor Docker `orders-frontend` como `pnpm dev` usan el puerto `5177` (`strictPort: true`). Si levantaste el contenedor en el Paso 0 y luego vas a ejecutar `pnpm dev` en el Paso 3, ejecuta antes `docker stop orders-frontend` (manteniendo `orders-backend` encendido en Docker en `:8000`).
 
 > [!IMPORTANT]
 > **Verificación Obligatoria en Docker Antes de Cerrar Sprint:** Usa `pnpm dev` (`:5177`) junto con `orders-backend` en Docker para agilizar el desarrollo diario y las pruebas de integración con RabbitMQ. **Antes de cerrar cualquier sprint o entregar cambios para integración con Auth/Staging, debes reconstruir y verificar el contenedor final de Docker** (`docker build --no-cache`, `200 OK` en `/` y `/assets/remoteEntry.js`, cabeceras CSP/CORS, bloqueo `Sesión requerida` e integración con Auth Shell) para evitar sesgos por probar únicamente en `pnpm dev`.
 
 > **Opcional / Avanzado — Segunda imagen separada `cocinaApp` (`:5179`, solo para integración dual con Shell de Auth + Kong `INT-06`/`INT-07`):**
-> `vite.config.ts` define en tiempo de compilación el nombre del remoto (`ordenesApp` vs `cocinaApp`) y el prefijo de API detrás de Kong (`/api/v1/orders` vs `/api/v1/kitchen`). Solo cuando integres con el **Auth Shell + Kong** que consume dos remotos por separado (`ordenesApp` en `:5177` y `cocinaApp` en `:5179`), compila también la imagen de cocina:
+> `vite.config.ts` define en tiempo de compilación el nombre del remoto (`ordenesApp` vs `cocinaApp`), la vista inicial (`ticket` para `ordenesApp` vs `kds` para `cocinaApp`) y el prefijo de API detrás de Kong (`/api/v1/orders` vs `/api/v1/kitchen`). Solo cuando integres con el **Auth Shell + Kong** que consume dos remotos por separado (`ordenesApp` en `:5177` y `cocinaApp` en `:5179`), compila también la imagen de cocina:
 > ```powershell
 > docker build --build-arg BUILD_MODE=cocina -t cocina-frontend:latest .
 > docker rm -f cocina-frontend 2>$null
@@ -739,7 +765,7 @@ Elige la variante de backend según lo que vayas a probar:
   docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --build --no-deps api workers
   docker exec ordenes-api-ci alembic upgrade head
   ```
-  Desde otra terminal del host (sin esos `$env:` activos), siembra los datos demo: `python scripts/seed_demo.py --reset`.
+  Desde otra terminal del host (sin esos `$env:` activos), siembra los datos demo: `python scripts/seed_demo.py --reset` (o pasa `--waiter-id <UUIDv4>` si vas a probar integración en vivo con Sala/Floor, que valida UUID v4 estricto).
   *(Al levantar `pnpm dev` en `:5177`, todas las peticiones REST y WebSocket siguen yendo a `orders-backend` en `:8000` dentro de Docker, y `ordenes-workers-ci` publica/consume directo en el **RabbitMQ real (CloudAMQP)**).*
 
 #### Paso 2 — Configurar `.env.local` en `orders-frontend` (Terminal 3)
@@ -756,9 +782,12 @@ Copy-Item .env.example .env.local -Force
 
 > **Cómo funciona `auto` (y qué evitar):** `resolveDefaultApiBaseUrl()` y `resolveDefaultWsBaseUrl()` apuntan automáticamente a `http://<host-actual>:8000/api/v1/orders` en modo normal y a `http://<host-actual>:8000/api/v1/kitchen` en modo `cocina`. Mantén siempre `VITE_API_BASE_URL=auto` y `VITE_WS_URL=auto` en local (**no** pongas `VITE_WS_URL=ws://localhost:8000/ws`, porque duplica la ruta a `/ws/ws/waiter` y genera `403 Forbidden`).
 
-#### Paso 3 — Levantar el Frontend (`pnpm dev`) y Cargar un JWT Firmado de Desarrollo
+#### Paso 3 — Levantar el Frontend (`pnpm dev`) Contra `orders-backend` Real
 
 ```powershell
+# Si el contenedor Docker orders-frontend del Paso 0 está ocupando el puerto :5177, detenlo primero:
+docker stop orders-frontend 2>$null
+
 # Servidor de desarrollo (HMR) en http://localhost:5177
 pnpm dev
 
@@ -766,7 +795,15 @@ pnpm dev
 # pnpm run dev:federation         -> http://localhost:5177
 ```
 
-Para autenticar `http://localhost:5177` (`pnpm dev`, donde `import.meta.env.DEV === true`) contra el backend real (`:8000`):
+**Opción A — Firma automática de JWT en `DevSandboxApp` (Recomendado):**
+
+1. Abre `http://localhost:5177` (`pnpm dev`, sin sesión manual guardada en `localStorage`) y cambia el selector superior a **Backend Real (`:8000`)**.
+2. El middleware `/__dev/token` de Vite firma automáticamente JWTs HS256 (con `iss` + `aud` para Kong) leyendo `JWT_SECRET` desde `.env.local`, `.env` o `../orders-backend/.env` cada vez que cambies de rol (`Admin`, `Chef`, `Cocinero`, `Mesero`) o de ID de usuario.
+3. En modo **Backend Real**, utiliza la barra **`Integración Sala`** directamente en la UI para pegar o regenerar `Session ID` y `Waiter ID (UUID v4)` sin abrir consola, o cambia a `Simulación UI` / `KDS: Memoria Compartida` para pruebas UI sin backend.
+
+**Opción B — Inyección manual opcional de JWT por `localStorage`:**
+
+Útil solo si deseas omitir `DevSandboxApp` o probar un token específico generado desde `orders-backend`:
 
 1. En `orders-backend`, genera un JWT firmado alineado a `DEFAULT_WAITER_ID` (lee `JWT_SECRET` de `orders-backend/.env`):
    ```powershell
@@ -786,11 +823,11 @@ Para autenticar `http://localhost:5177` (`pnpm dev`, donde `import.meta.env.DEV 
    }));
    location.reload();
    ```
-   *(Consulta [docs/guia_pruebas_token_desarrollo.md](docs/guia_pruebas_token_desarrollo.md) para ver los valores de `chef`, `kitchen` y `waiter`. Si eliminas `fmat_restaurant_auth_session` en `pnpm dev`, entrarás a `DevSandboxApp` para simulaciones UI en memoria con `Simulación UI` / `KDS: Memoria Compartida`.)*
+   *(Consulta [docs/guia_pruebas_token_desarrollo.md](docs/guia_pruebas_token_desarrollo.md) para ver los valores de `chef`, `kitchen` y `waiter`.)*
 
 #### Paso 4 — Pruebas Manuales con los Datos Sembrados (`seed_demo.py --reset`)
 
-Cada ejecución de `seed_demo.py` genera **UUIDv4 aleatorios nuevos** visibles en la Terminal 1 (`OrderId: <uuid>`) y en las tarjetas del KDS / `GET /orders` identificados por su **Folio de turno (`#1`–`#8`)**:
+Cada ejecución de `seed_demo.py` genera **UUIDv4 aleatorios nuevos** visibles en la Terminal 1 (`OrderId: <uuid>` y `SessionId: <uuid>` para órdenes en mesa) y en las tarjetas del KDS / `GET /orders` identificados por su **Folio de turno (`#1`–`#9`)**:
 
 | Folio | Mesa | Estado Inicial | Dónde aparece en el KDS / Widget y qué probar |
 |---|---|---|---|
@@ -802,6 +839,7 @@ Cada ejecución de `seed_demo.py` genera **UUIDv4 aleatorios nuevos** visibles e
 | `#6` | **Mesa 15** | `RESERVED` | Ítems multi-estación (`parrilla` + `fria`) para probar el selector de estación del KDS. |
 | `#7` | **Mesa 9** | `REJECTED` | Muestra `rejectionDetails` en `OrderTicketWidget` para modificar ítems o cancelar. |
 | `#8` | **Mesa 11** | `RESERVED` | Reservada hace > 15 min; aparece en la pestaña **"Caducados"** del KDS con cuenta regresiva de 10 min de gracia. |
+| `#9` | **Para llevar** | `DELIVERED` | Pestaña **Entregadas** del KDS / `OrderTicketWidget` (`isTakeaway: true`, `dining_session_id: null`). Prueba cierre de cuenta para llevar (`POST .../request-bill` con `sessionId: null`) contra Pagos (`OBS-02`). |
 
 Reiniciar los datos (generando nuevos UUIDv4) en cualquier momento desde la **Terminal 1** (`orders-backend`):
 ```powershell

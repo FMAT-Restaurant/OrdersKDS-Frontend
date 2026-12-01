@@ -617,5 +617,33 @@ describe('UT-FE-15 & UT-FE-16: ApiClient REST Client', () => {
       expect(onReject.split('.')[0]).toBe(localExpected.split('.')[0]);
       expect(onReject.endsWith('.devsignature')).toBe(true);
     });
+
+    it('includes Gateway iss/aud claims and supports custom userId caching in fetchDevSignedToken', async () => {
+      const customWaiterId = '11111111-2222-4333-8444-555555555555';
+      const localToken = generateLocalDevToken('waiter', customWaiterId);
+      const localClaims = JSON.parse(atob(localToken.split('.')[1])) as Record<string, unknown>;
+      expect(localClaims.iss).toBe('urn:fmat:restaurant:auth');
+      expect(localClaims.aud).toBe('urn:fmat:restaurant');
+      expect(localClaims.sub).toBe(customWaiterId);
+      expect(localClaims.user_id).toBe(customWaiterId);
+      expect(localClaims.roles).toEqual(['waiter']);
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(
+          JSON.stringify({ token: 'signed-custom-waiter', expiresAt: Date.now() + 600_000 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+      const first = await fetchDevSignedToken('waiter', customWaiterId);
+      const second = await fetchDevSignedToken('waiter', customWaiterId);
+      expect(first).toBe('signed-custom-waiter');
+      expect(second).toBe('signed-custom-waiter');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        `/__dev/token?role=waiter&userId=${encodeURIComponent(customWaiterId)}`,
+        { cache: 'no-store' },
+      );
+    });
   });
 });

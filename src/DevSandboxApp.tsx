@@ -359,6 +359,70 @@ function BackendQuickMenuBar({ onGoToKds }: Readonly<{ onGoToKds: () => void }>)
   );
 }
 
+function FloorIntegrationBar({
+  diningSessionId,
+  waiterId,
+  onDiningSessionIdChange,
+  onWaiterIdChange,
+  onRegenerateDiningSessionId,
+  onGenerateWaiterId,
+}: Readonly<{
+  diningSessionId: string;
+  waiterId: string;
+  onDiningSessionIdChange: (value: string) => void;
+  onWaiterIdChange: (value: string) => void;
+  onRegenerateDiningSessionId: () => void;
+  onGenerateWaiterId: () => void;
+}>) {
+  return (
+    <div
+      data-testid="floor-integration-bar"
+      className="w-full max-w-3xl mb-3 bg-white p-2.5 rounded-lg border border-indigo-200 shadow-xs text-xs flex flex-wrap items-center gap-2"
+    >
+      <span className="font-semibold text-indigo-800">Integración Sala:</span>
+      <label className="flex items-center gap-1 text-slate-700">
+        <span>Session ID:</span>
+        <input
+          type="text"
+          data-testid="sandbox-dining-session-input"
+          value={diningSessionId}
+          onChange={(e) => onDiningSessionIdChange(e.target.value)}
+          placeholder="UUID de sesión en Sala..."
+          className="px-2 py-1 bg-slate-50 border border-slate-300 rounded text-slate-900 font-mono text-xs w-64"
+        />
+      </label>
+      <button
+        type="button"
+        data-testid="sandbox-regenerate-session-btn"
+        onClick={onRegenerateDiningSessionId}
+        className="px-2 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300"
+      >
+        Nuevo UUID
+      </button>
+
+      <label className="flex items-center gap-1 text-slate-700">
+        <span>Waiter ID (UUID v4):</span>
+        <input
+          type="text"
+          data-testid="sandbox-waiter-id-input"
+          value={waiterId}
+          onChange={(e) => onWaiterIdChange(e.target.value)}
+          placeholder="UUID v4 mesero..."
+          className="px-2 py-1 bg-slate-50 border border-slate-300 rounded text-slate-900 font-mono text-xs w-64"
+        />
+      </label>
+      <button
+        type="button"
+        data-testid="sandbox-regenerate-waiter-btn"
+        onClick={onGenerateWaiterId}
+        className="px-2 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300"
+      >
+        UUID v4
+      </button>
+    </div>
+  );
+}
+
 function TicketQuickLifecycleControls({
   selectedOrderId,
   onSimulateEvent,
@@ -436,9 +500,14 @@ function TicketViewContent({
   widgetInstanceKey,
   selectedOrderId,
   draftDiningSessionId,
+  sandboxUserId,
   isBackendMode,
   mockFetch,
   tokenProvider,
+  onDiningSessionIdChange,
+  onWaiterIdChange,
+  onRegenerateDiningSessionId,
+  onGenerateWaiterId,
   onOrderSubmitted,
   onWidgetCreateNewOrder,
   onWidgetSelectOrder,
@@ -448,9 +517,14 @@ function TicketViewContent({
   widgetInstanceKey: number;
   selectedOrderId: string;
   draftDiningSessionId: string;
+  sandboxUserId: string;
   isBackendMode: boolean;
   mockFetch: typeof fetch;
   tokenProvider: TokenProvider;
+  onDiningSessionIdChange: (value: string) => void;
+  onWaiterIdChange: (value: string) => void;
+  onRegenerateDiningSessionId: () => void;
+  onGenerateWaiterId: () => void;
   onOrderSubmitted: (newOrderId: string) => void;
   onWidgetCreateNewOrder: () => void;
   onWidgetSelectOrder: (orderId: string) => void;
@@ -487,11 +561,22 @@ function TicketViewContent({
 
       {isBackendMode && <BackendQuickMenuBar onGoToKds={onGoToKds} />}
 
+      {isBackendMode && (
+        <FloorIntegrationBar
+          diningSessionId={draftDiningSessionId}
+          waiterId={sandboxUserId}
+          onDiningSessionIdChange={onDiningSessionIdChange}
+          onWaiterIdChange={onWaiterIdChange}
+          onRegenerateDiningSessionId={onRegenerateDiningSessionId}
+          onGenerateWaiterId={onGenerateWaiterId}
+        />
+      )}
+
       <div className="orders-kds-root w-full max-w-3xl">
         <OrderTicketWidget
           key={widgetInstanceKey}
           orderId={selectedOrderId || undefined}
-          userId={DEFAULT_WAITER_ID}
+          userId={sandboxUserId}
           tokenProvider={tokenProvider}
           apiBaseUrl={isBackendMode ? resolveDefaultApiBaseUrl() : ''}
           webSocketBaseUrl={isBackendMode ? resolveDefaultWsBaseUrl() : undefined}
@@ -513,8 +598,10 @@ function TicketViewContent({
 
 function AlertsViewContent({
   tokenProvider,
+  userId,
 }: Readonly<{
   tokenProvider: TokenProvider;
+  userId: string;
 }>) {
   return (
     <div className="p-6 flex flex-col items-center justify-start min-h-full bg-slate-900 text-slate-100">
@@ -527,7 +614,7 @@ function AlertsViewContent({
       </div>
       <div className="w-full max-w-xl">
         <ReadyOrdersAlert
-          userId={DEFAULT_WAITER_ID}
+          userId={userId}
           tokenProvider={tokenProvider}
           webSocketBaseUrl={resolveDefaultWsBaseUrl()}
           enableSound={true}
@@ -556,6 +643,7 @@ export function DevSandboxApp({
   const [draftDiningSessionId, setDraftDiningSessionId] = useState<string>(() =>
     createSandboxDiningSessionId(),
   );
+  const [sandboxUserId, setSandboxUserId] = useState<string>(DEFAULT_WAITER_ID);
   const [widgetInstanceKey, setWidgetInstanceKey] = useState<number>(0);
   const [customOrderId, setCustomOrderId] = useState<string>('');
   const [isBackendMode, setIsBackendMode] = useState<boolean>(false);
@@ -563,8 +651,8 @@ export function DevSandboxApp({
   const [sandbox] = useState<SandboxController>(() => createSandboxController(defaultDevTokenProvider));
 
   const activeTokenProvider = useCallback<TokenProvider>(
-    () => (tokenProvider ? tokenProvider() : fetchDevSignedToken(selectedRole)),
-    [tokenProvider, selectedRole],
+    () => (tokenProvider ? tokenProvider() : fetchDevSignedToken(selectedRole, sandboxUserId)),
+    [tokenProvider, selectedRole, sandboxUserId],
   );
 
   const syncSandboxQueries = useCallback(
@@ -740,9 +828,16 @@ export function DevSandboxApp({
             widgetInstanceKey={widgetInstanceKey}
             selectedOrderId={selectedOrderId}
             draftDiningSessionId={draftDiningSessionId}
+            sandboxUserId={sandboxUserId}
             isBackendMode={isBackendMode}
             mockFetch={sandbox.mockFetch}
             tokenProvider={activeTokenProvider}
+            onDiningSessionIdChange={setDraftDiningSessionId}
+            onWaiterIdChange={setSandboxUserId}
+            onRegenerateDiningSessionId={() =>
+              setDraftDiningSessionId(createSandboxDiningSessionId())
+            }
+            onGenerateWaiterId={() => setSandboxUserId(createSandboxDiningSessionId())}
             onOrderSubmitted={handleOrderSubmitted}
             onWidgetCreateNewOrder={handleWidgetCreateNewOrder}
             onWidgetSelectOrder={handleWidgetSelectOrder}
@@ -750,7 +845,9 @@ export function DevSandboxApp({
             onGoToKds={() => handleViewChange('kds')}
           />
         )}
-        {view === 'alerts' && <AlertsViewContent tokenProvider={activeTokenProvider} />}
+        {view === 'alerts' && (
+          <AlertsViewContent tokenProvider={activeTokenProvider} userId={sandboxUserId} />
+        )}
       </main>
     </div>
   );
