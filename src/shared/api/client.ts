@@ -261,6 +261,9 @@ interface CachedDevToken {
 
 const DEV_TOKEN_CACHE_MARGIN_MS = 60_000;
 const DEV_TOKEN_FALLBACK_TTL_MS = 3_600_000;
+const DEFAULT_DEV_JWT_USER_ID = '00000000-0000-0000-0000-000000000001';
+const DEFAULT_DEV_JWT_ISSUER = 'urn:fmat:restaurant:auth';
+const DEFAULT_DEV_JWT_AUDIENCE = 'urn:fmat:restaurant';
 
 const devTokenCache = new Map<string, CachedDevToken>();
 
@@ -268,15 +271,18 @@ export function clearDevSignedTokenCache(): void {
   devTokenCache.clear();
 }
 
-export function generateLocalDevToken(role = 'admin'): string {
+export function generateLocalDevToken(role = 'admin', userId?: string): string {
   if (!import.meta.env.DEV) {
     return '';
   }
+  const subject = userId?.trim() || DEFAULT_DEV_JWT_USER_ID;
   const header = toBase64Url({ alg: 'HS256', typ: 'JWT' });
   const exp = Math.floor(Date.now() / 1000) + 86400 * 30; // 30 days
   const claimsPayload: Record<string, unknown> = {
-    sub: '00000000-0000-0000-0000-000000000001',
-    user_id: '00000000-0000-0000-0000-000000000001',
+    iss: DEFAULT_DEV_JWT_ISSUER,
+    aud: DEFAULT_DEV_JWT_AUDIENCE,
+    sub: subject,
+    user_id: subject,
     role,
     roles: [role],
     exp,
@@ -312,36 +318,42 @@ async function parseDevSignedTokenResponse(
 
 /**
  * Fetches a real HS256-signed JWT from Vite serve middleware (`/__dev/token`) in DEV mode.
- * Falls back to `generateLocalDevToken(role)` when middleware is unavailable (e.g. unit tests).
+ * Falls back to `generateLocalDevToken(role, userId)` when middleware is unavailable (e.g. unit tests).
  */
-export async function fetchDevSignedToken(role = 'admin'): Promise<string> {
+export async function fetchDevSignedToken(role = 'admin', userId?: string): Promise<string> {
   if (!import.meta.env.DEV) {
     return '';
   }
+  const cleanUserId = userId?.trim() || '';
+  const cacheKey = cleanUserId ? `${role}:${cleanUserId}` : role;
   const now = Date.now();
-  const cached = devTokenCache.get(role);
+  const cached = devTokenCache.get(cacheKey);
   if (cached && cached.expiresAt - now > DEV_TOKEN_CACHE_MARGIN_MS) {
     return cached.token;
   }
 
   if (typeof window === 'undefined' || typeof fetch !== 'function') {
-    return generateLocalDevToken(role);
+    return generateLocalDevToken(role, cleanUserId || undefined);
   }
 
+  const query = cleanUserId
+    ? `role=${encodeURIComponent(role)}&userId=${encodeURIComponent(cleanUserId)}`
+    : `role=${encodeURIComponent(role)}`;
+
   try {
-    const response = await fetch(`/__dev/token?role=${encodeURIComponent(role)}`, {
+    const response = await fetch(`/__dev/token?${query}`, {
       cache: 'no-store',
     });
     const parsed = await parseDevSignedTokenResponse(response, now);
     if (parsed) {
-      devTokenCache.set(role, parsed);
+      devTokenCache.set(cacheKey, parsed);
       return parsed.token;
     }
   } catch {
     // Vite dev middleware is not mounted (e.g. unit tests / mocked environment).
   }
 
-  return generateLocalDevToken(role);
+  return generateLocalDevToken(role, cleanUserId || undefined);
 }
 
 function resolveDynamicGatewayOrigin(): string {

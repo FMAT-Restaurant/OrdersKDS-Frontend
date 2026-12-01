@@ -11,6 +11,7 @@ import { UserRole } from '../../src/shared/types/auth.ts';
 
 let capturedProps: {
   orderId?: string;
+  userId?: string;
   diningSessionId?: string;
   onCreateNewOrder?: () => void;
   onOrderSubmitted?: (id: string) => void;
@@ -500,6 +501,41 @@ describe('App Dev View Switcher and Shared Sandbox (AppViews)', () => {
       const thirdSessionId = capturedProps.diningSessionId;
       expect(thirdSessionId).toBeDefined();
       expect(thirdSessionId).not.toBe(secondSessionId);
+    });
+
+    it('exposes FloorIntegrationBar in backend mode to customize and regenerate sessionId and UUID v4 waiterId', async () => {
+      render(<App />);
+      await screen.findByTestId('mock-kds-app');
+
+      fireEvent.click(screen.getByRole('button', { name: /orden mesero/i }));
+      expect(screen.queryByTestId('floor-integration-bar')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('sandbox-backend-new-order-btn'));
+      expect(screen.getByTestId('floor-integration-bar')).toBeInTheDocument();
+
+      const customSessionId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+      const customWaiterId = '11111111-2222-4333-8444-555555555555';
+
+      fireEvent.change(screen.getByTestId('sandbox-dining-session-input'), {
+        target: { value: customSessionId },
+      });
+      fireEvent.change(screen.getByTestId('sandbox-waiter-id-input'), {
+        target: { value: customWaiterId },
+      });
+      expect(capturedProps.diningSessionId).toBe(customSessionId);
+      expect(capturedProps.userId).toBe(customWaiterId);
+
+      fireEvent.click(screen.getByTestId('sandbox-regenerate-session-btn'));
+      fireEvent.click(screen.getByTestId('sandbox-regenerate-waiter-btn'));
+
+      expect(capturedProps.diningSessionId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      );
+      expect(capturedProps.diningSessionId).not.toBe(customSessionId);
+      expect(capturedProps.userId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      );
+      expect(capturedProps.userId).not.toBe(customWaiterId);
     });
 
     it('generates fallback UUID v4 session IDs when crypto.randomUUID is unavailable', () => {
