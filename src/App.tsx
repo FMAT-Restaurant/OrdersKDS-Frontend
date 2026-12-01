@@ -12,16 +12,15 @@ import {
   hasKitchenModuleAccess,
   hasWaiterModuleAccess,
   isAdminUser,
+  resolveInitialShellView,
   resolveUserRole,
   UserRole,
   type FederatedModuleProps,
-  type ShellUser,
+  type ShellViewMode,
   type TokenProvider,
 } from './shared/types/auth.ts';
 
 const LazyDevSandboxApp = import.meta.env.DEV ? lazy(() => import('./DevSandboxApp.tsx')) : null;
-
-type ShellViewMode = 'kds' | 'ticket';
 
 function extractThemeFromEvent(event: Event): 'light' | 'dark' | null {
   if (!(event instanceof CustomEvent)) {
@@ -38,13 +37,6 @@ function extractThemeFromEvent(event: Event): 'light' | 'dark' | null {
     }
   }
   return null;
-}
-
-function getInitialView(user: ShellUser): ShellViewMode {
-  if (!hasKitchenModuleAccess(user) && hasWaiterModuleAccess(user)) {
-    return 'ticket';
-  }
-  return 'kds';
 }
 
 function ShellNavbar({
@@ -97,7 +89,7 @@ function App({
 }: Readonly<FederatedModuleProps> = {}) {
   const activeUser = currentUser ?? getStoredSessionUser();
   const [view, setView] = useState<ShellViewMode>(() =>
-    activeUser ? getInitialView(activeUser) : 'kds',
+    activeUser ? resolveInitialShellView(activeUser) : 'kds',
   );
 
   useEffect(() => {
@@ -148,7 +140,9 @@ function App({
   const hasKitchen = hasKitchenModuleAccess(activeUser);
   const hasOrders = hasWaiterModuleAccess(activeUser);
   const canSwitchViews = isAdminUser(activeUser) || (hasKitchen && hasOrders);
-  const effectiveView: ShellViewMode = canSwitchViews ? view : getInitialView(activeUser);
+  const effectiveView: ShellViewMode = canSwitchViews
+    ? view
+    : resolveInitialShellView(activeUser);
 
   return (
     <div className="flex flex-col w-screen h-screen overflow-hidden bg-slate-900 text-slate-100">

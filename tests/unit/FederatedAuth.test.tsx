@@ -8,6 +8,7 @@ import {
   hasWaiterModuleAccess,
   isAdminUser,
   normalizeShellRole,
+  resolveInitialShellView,
   resolveUserRole,
   UserRole,
   type ShellUser,
@@ -318,6 +319,33 @@ describe('Federated Auth Contract and Orchestration', () => {
         'data-user-id',
         'stored-waiter',
       );
+    });
+
+    it('resolves initial Shell view for ordenesApp (production) vs cocinaApp (cocina)', () => {
+      const adminUser: ShellUser = {
+        id: 'admin-uuid-1',
+        userType: 'ADMIN',
+        roles: ['ADMINISTRADOR'],
+        permissions: ['*'],
+      };
+      const chefUser: ShellUser = {
+        id: 'chef-uuid-1',
+        roles: ['CHEF_MASTER'],
+        permissions: ['kitchen:queues:view', 'orders:orders:view'],
+      };
+      const waiterUser: ShellUser = {
+        id: 'waiter-uuid-1',
+        roles: ['MESERO'],
+        permissions: ['orders:orders:view', 'orders:orders:create'],
+      };
+
+      expect(resolveInitialShellView(adminUser, 'production')).toBe('ticket');
+      expect(resolveInitialShellView(adminUser, 'cocina')).toBe('kds');
+      expect(resolveInitialShellView(adminUser, 'development')).toBe('kds');
+      expect(resolveInitialShellView(chefUser, 'production')).toBe('kds');
+      expect(resolveInitialShellView(chefUser, 'cocina')).toBe('kds');
+      expect(resolveInitialShellView(waiterUser, 'production')).toBe('ticket');
+      expect(resolveInitialShellView(waiterUser, 'development')).toBe('ticket');
     });
   });
 });
