@@ -274,6 +274,10 @@ test.describe('Production Bundle (:4173) — Strict CSP, CORS Allowlist & WCAG 2
       },
     });
 
+    const kdsSwitchBtn = page.getByRole('button', { name: 'Pantalla Cocina (KDS)' });
+    await expect(kdsSwitchBtn).toBeVisible();
+    await kdsSwitchBtn.click();
+
     await expect(page.getByTestId('kds-board-container')).toBeVisible();
     await expect(page.getByTestId('kds-active-order-count')).toHaveText('Comandas activas: 9');
     await expect(page.getByTestId('kds-additional-pages')).toBeVisible();
