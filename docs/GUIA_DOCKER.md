@@ -13,7 +13,7 @@ Documentación oficial para el equipo de desarrollo. Explica el empaquetamiento,
 
 A diferencia del backend (que orquesta bases de datos PostgreSQL, Redis y RabbitMQ), en el frontend el flujo estándar usa **una sola imagen** (`orders-frontend:latest`):
 
-1. **Durante el desarrollo diario:** No necesitas Docker para el frontend. Ejecutas directamente `pnpm dev` en tu máquina (puerto `5177`) para aprovechar Vite con Hot Module Replacement (HMR) instantáneo y pruebas locales con JWT en `localStorage` (`import.meta.env.DEV === true`) apuntando a `orders-backend` en Docker (tanto RabbitMQ simulado como real).
+1. **Durante el desarrollo diario:** No necesitas Docker para el frontend. Ejecutas directamente `pnpm dev` en tu máquina (puerto `5177`; si levantaste antes el contenedor Docker `orders-frontend`, detenlo primero con `docker stop orders-frontend`) para aprovechar Vite con Hot Module Replacement (HMR), firma automática de JWT vía `/__dev/token` (leyendo `JWT_SECRET` desde `.env.local`, `.env` o `../orders-backend/.env`, o fallback opcional por `localStorage` en `import.meta.env.DEV === true`) y la barra `Integración Sala`, apuntando a `orders-backend` en Docker (tanto RabbitMQ simulado como real).
 2. **Para pruebas en contenedor y distribución (imagen única estándar):** `docker build -t orders-frontend:latest .` empaqueta la compilación estándar (`dist/`) dentro de un servidor web ligero y sin privilegios `root` (**`nginxinc/nginx-unprivileged:alpine`** en puerto `8080`). Esa única imagen ya contiene los 5 módulos expuestos (Mesero y KDS de Cocina), es el paquete final que consumen los demás equipos / **Auth-Frontend Shell**, y **debe reconstruirse y validarse obligatoriamente antes de cerrar cada sprint**.
 3. **Opcional — Integración dual-remoto con Shell + Kong (`INT-06`/`INT-07`):** El mismo `Dockerfile` acepta `ARG BUILD_MODE=cocina` únicamente si el Auth Shell o Kong necesitan cargar dos remotos federados separados (`ordenesApp` en `:5177` apuntando a `/api/v1/orders`, y `cocinaApp` en `:5179` apuntando a `/api/v1/kitchen`).
 4. **CI/CD automatizado:** En cada merge a la rama `main`, GitHub Actions compila la imagen Docker optimizada con multi-stage build y la publica en **GitHub Container Registry (GHCR)**.
@@ -78,14 +78,15 @@ curl.exe -I -H "Origin: http://localhost:3000" http://localhost:5177/assets/remo
 ```
 
 > [!IMPORTANT]
-> **Seguridad en producción (`Sesión requerida`) y Gate de cierre de sprint:**
+> **Seguridad en producción (`Sesión requerida`), vista inicial y Gate de cierre de sprint:**
 > - Abrir el contenedor Docker directamente sin **Auth-Frontend Shell** mostrará **`Sesión requerida`**, ya que los builds de producción (`!import.meta.env.DEV`) bloquean intencionalmente la lectura de `localStorage`.
-> - Para probar sesiones autenticadas sobre la imagen Docker final, cárgala federada desde **Auth-Frontend Shell** (recibe `token`, `tokenProvider` y `currentUser` en memoria vía props); para pruebas aisladas rápidas contra `orders-backend` (Docker con RabbitMQ simulado o real), usa `pnpm dev` (`:5177`) siguiendo [QUICKSTART.md §7](../QUICKSTART.md).
+> - Además, `ordenesApp` (`:5177`, build estándar) abre a usuarios multi-rol/`ADMIN` en **Gestión de Órdenes**, mientras que `cocinaApp` (`:5179`, `BUILD_MODE=cocina`) abre directamente en **KDS Cocina**.
+> - Para probar sesiones autenticadas sobre la imagen Docker final, cárgala federada desde **Auth-Frontend Shell** (recibe `token`, `tokenProvider` y `currentUser` en memoria vía props); para pruebas aisladas rápidas contra `orders-backend` (Docker con RabbitMQ simulado o real), detén primero `orders-frontend` si está ocupando el `:5177` (`docker stop orders-frontend`) y usa `pnpm dev` siguiendo [QUICKSTART.md §7](../QUICKSTART.md).
 > - **Gate obligatorio antes de cerrar sprint:** ejecuta `docker build --no-cache -t orders-frontend:latest .` y comprueba que `/` y `/assets/remoteEntry.js` respondan `200 OK`, con CSP/CORS correctos y el bloqueo `Sesión requerida` activo.
 
 ### 3.2 Opcional (Integración dual-remoto con Shell de Auth y Kong): `cocinaApp` en puerto `5179`
 
-Solo necesario si estás probando la arquitectura multi-remoto (`INT-06`/`INT-07`) donde el Auth Shell carga un remoto dedicado llamado `cocinaApp` apuntando al prefijo `/api/v1/kitchen`:
+Solo necesario si estás probando la arquitectura multi-remoto (`INT-06`/`INT-07`) donde el Auth Shell carga un remoto dedicado llamado `cocinaApp` que abre directo en KDS Cocina apuntando al prefijo `/api/v1/kitchen`:
 
 ```powershell
 # 1. Construir imagen separada para Cocina usando BUILD_MODE=cocina
@@ -94,7 +95,7 @@ docker build --build-arg BUILD_MODE=cocina -t cocina-frontend:latest .
 # 2. Iniciar contenedor mapeando 5179 (host) -> 8080 (Nginx sin root)
 docker rm -f cocina-frontend 2>$null
 docker run -d --name cocina-frontend -p 5179:8080 cocina-frontend:latest
-curl -I http://localhost:5179/assets/remoteEntry.js
+curl.exe -I -H "Origin: http://localhost:3000" http://localhost:5179/assets/remoteEntry.js
 ```
 
 > **Nota sobre URLs del backend en Docker:** Por defecto (`VITE_API_BASE_URL=auto` en `.env.example`), el bundle resuelve `http://<host-actual>:8000/api/v1/orders` (modo estándar) o `http://<host-actual>:8000/api/v1/kitchen` (modo `cocina`). Si necesitas apuntar a otro host o puerto en tiempo de build, pasa `--build-arg VITE_API_BASE_URL=https://... --build-arg VITE_WS_URL=wss://...`.
@@ -148,7 +149,7 @@ Al tratarse de una SPA/MFE compilada en cliente, las variables con prefijo `VITE
 
 ### ¿Por qué aparece "Sesión requerida" en el contenedor Docker aunque guarde el token en `localStorage`?
 - Por requisito de seguridad, `getStoredSessionUser()` (`src/shared/types/auth.ts`) y `getStoredSessionToken()` (`src/shared/api/client.ts`) retornan `null` cuando `!import.meta.env.DEV`. En producción dentro de Docker el microfrontend acepta **únicamente** `token`, `tokenProvider` y `currentUser` inyectados en memoria por props desde **Auth-Frontend Shell**.
-- Para pruebas locales independientes sin levantar Auth, ejecuta `pnpm dev` (`http://localhost:5177`) e inyecta un JWT firmado generado con `python scripts/dev_token.py --role admin --user-id 00000000-0000-0000-0000-000000000001` en `orders-backend`.
+- Para pruebas locales independientes sin levantar Auth, detén el contenedor `orders-frontend` si ocupa `:5177` (`docker stop orders-frontend`) y ejecuta `pnpm dev` (`http://localhost:5177`): en `DevSandboxApp` (**Backend Real**) Vite firma el JWT automáticamente vía `/__dev/token`, o puedes inyectar opcionalmente en `localStorage` un JWT firmado generado con `python scripts/dev_token.py --role admin --user-id 00000000-0000-0000-0000-000000000001` en `orders-backend`.
 
 ### El contenedor arranca pero no se conecta al backend local
 Si tu backend (`orders-backend`) corre en `localhost:8000`, el navegador del usuario accede directamente a `http://localhost:8000`. Verifica que el backend esté arriba (`http://localhost:8000/health`) y permita el origen del puerto desde el que abriste el frontend (`http://localhost:5177` o `http://localhost:5179`).
